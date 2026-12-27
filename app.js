@@ -4,9 +4,9 @@
 // ============================================================
 (function () {
   "use strict";
-  const D = window.DADOS, B = window.BUSCA;
+  const D = window.DADOS, B = window.BUSCA, H = window.HORARIO, I = window.ICONE;
   const $ = (s, el) => (el || document).querySelector(s);
-  const main = $("#conteudo"), dlg = $("#detalhe");
+  const main = $("#conteudo");
   const nosPorId = Object.fromEntries(D.NOS.map((n) => [n.id, n]));
   const uniPorId = Object.fromEntries(D.UNIDADES.map((u) => [u.id, u]));
 
@@ -14,7 +14,7 @@
   let erroCsv = null;
   let indice = B.criarIndice(D, []);
 
-  const SO_EQUIPE = ["pessoas", "canais", "quiz"];
+  const SO_EQUIPE = ["pessoas", "canais", "quiz", "novo"];
   // ---------- modo: cidadão ou equipe ----------
   // localStorage é só conveniência: se o navegador bloquear, a página
   // funciona igual e apenas esquece a escolha.
@@ -29,14 +29,18 @@
   let modo = NO_GUIA ? "equipe" : "cidadao";
   if (PUBLICA || NO_GUIA) document.querySelectorAll(".modo").forEach((m) => { m.hidden = true; });
   else try { const m = localStorage.getItem("org-modo"); if (m === "equipe" || m === "cidadao") modo = m; } catch (e) {}
+  const IMG = NO_GUIA ? "/organograma-pagina/img/" : "img/";
   if (NO_GUIA) {
     const w = document.querySelector("header .wrap");
-    if (w) w.insertAdjacentHTML("afterbegin", '<p class="voltar-guia"><a href="/inicio">← Guia Saúde</a> · <a href="https://organograma.saudesaomateusdosul.com.br" target="_blank" rel="noopener">Ver como o cidadão vê ↗</a></p>');
+    if (w) w.insertAdjacentHTML("beforeend", '<p class="voltar-guia"><a href="/inicio">← Portal</a><a href="https://organograma.saudesaomateusdosul.com.br" target="_blank" rel="noopener">Ver como o cidadão vê ↗</a></p>');
   }
+  document.querySelectorAll("nav a[data-ico]").forEach((x) => x.insertAdjacentHTML("afterbegin", I(x.dataset.ico)));
+  document.querySelectorAll(".mk").forEach((x) => { x.innerHTML = I("org"); });
   function aplicarModo(novo) {
     modo = novo;
     try { localStorage.setItem("org-modo", modo); } catch (e) {}
     document.body.classList.toggle("equipe", modo === "equipe");
+    document.body.classList.toggle("cidadao", modo !== "equipe");
     document.querySelectorAll(".modo button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.modo === modo)));
   }
   document.querySelectorAll(".modo button").forEach((b) =>
@@ -81,50 +85,6 @@
     const r = [];
     for (const p of pessoas) for (const v of p.vinculos) if (v.unidade === idUni) r.push({ p, v });
     return r;
-  }
-
-  function botaoCanal(id) {
-    const c = D.CANAIS[id];
-    if (!c) return "";
-    if (c.so === "equipe" && modo !== "equipe") return "";
-    if (c.tel) return `<a class="btn urg" href="tel:${esc(c.tel)}">Ligar ${esc(c.tel)} <small>${esc(c.nome.replace(/\s*\d+$/, ""))}</small></a>`;
-    if (c.email) return `<a class="btn forte" href="mailto:${esc(c.email)}">${esc(c.curto)} <small>${esc(c.email)}</small></a>`;
-    if (c.link) return `<a class="btn forte" href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.rotuloLink || c.nome)} ↗</a>`;
-    return "";
-  }
-
-  // Telefone vira link de discar: é no celular que a pessoa está quando precisa.
-  const soDigitos = (t) => String(t).replace(/\D/g, "");
-  const telHref = (t) => "tel:" + (soDigitos(t).length <= 4 ? soDigitos(t) : "+55" + soDigitos(t));
-  const telLink = (t) => `<a href="${telHref(t)}">${esc(t)}</a>`;
-  function blocoLocal(l, compacto) {
-    const partes = [];
-    if (l.rotulo && !compacto) partes.push(`<b>${esc(l.rotulo)}</b>`);
-    if (l.endereco) partes.push(`📍 ${esc(l.endereco)}`);
-    if (l.telefone) partes.push(`📞 ${telLink(l.telefone)}${l.telefone2 ? " ou " + telLink(l.telefone2) : ""}${l.whatsapp ? " (também WhatsApp)" : ""}`);
-    // Posto sem telefone (Lajeadinho, Lageado, Pontilhão): o caminho é a Secretaria (Paulo, 14/10/2026).
-    if (l.semTelefone) partes.push(`📞 Sem telefone no posto: fale com a Secretaria de Saúde, ${telLink("(42) 3912-7081")}`);
-    if (l.whatsappNum) partes.push(`💬 WhatsApp ${telLink(l.whatsappNum)}`);
-    if (l.email) partes.push(`✉️ <a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`);
-    if (l.horario) partes.push(`🕒 ${esc(l.horario)}`);
-    if (l.sede) partes.push(`📅 Na sede: ${esc(l.sede)}`);
-    return partes.length ? `<div class="local">${partes.map((p) => `<div>${p}</div>`).join("")}</div>` : "";
-  }
-  const locaisDe = (id) => (D.LOCAIS && D.LOCAIS[id]) || [];
-
-  function cartaoSetor(no) {
-    const quem = responsaveis(no.id);
-    const info = modo === "equipe" ? (no.equipe || no.publico) : no.publico;
-    const loc = locaisDe(no.id)[0];
-    return `<article class="setor" data-area="${areaDe(no)}" data-abrir="${no.id}">
-      <span class="area">${esc(D.AREAS[no.area].nome)}</span>
-      <button class="nm" type="button" data-abrir="${no.id}">${esc(no.nome)}</button>
-      <p class="oq">${esc(no.oque)}</p>
-      ${no.tipo !== "departamento" && info && info.texto && info.texto !== no.oque ? `<p class="oq" style="color:var(--ink)">${esc(info.texto)}</p>` : ""}
-      ${quem.length ? `<p class="quem"><b>Responsável:</b> ${esc([...new Set(quem.map((x) => x.p.nome))].join(", "))}</p>` : ""}
-      ${(no.naoE || []).map((n) => `<p class="naoe"><b>Atenção:</b> ${esc(n.texto)}</p>`).join("")}
-      ${loc ? blocoLocal(loc, true) : ""}
-    </article>`;
   }
 
   // ---------- CSV das pessoas ----------
@@ -208,61 +168,139 @@
     })));
   }
 
+  // ---------- o relógio e os avisos ----------
+  // window.AVISOS chega pronto no Portal; no site do cidadão, vem do Portal pela internet (sem ele, a página segue igual).
+  // Cada aviso: {id, texto, de, ate, fecha}. fecha = os serviços de horário comercial não abrem nesses dias.
+  let avisos = Array.isArray(window.AVISOS) ? window.AVISOS : [];
+  const agora = () => H.agoraEmBrasilia();
+  const fechados = () => avisos.filter((a) => a.fecha).map((a) => ({ de: a.de, ate: a.ate, titulo: a.texto }));
+  const situacaoDe = (l) => H.situacao(l && l.horario, agora(), D.FERIADOS || {}, fechados());
+  const selo = (l) => { const s = situacaoDe(l); return s ? `<span class="selo-ab ${s.aberto ? "" : "x"}">${esc(s.texto)}</span>` : ""; };
+  const medicoDe = (u) => {
+    const m = H.medicoHoje(u, agora(), D.FERIADOS || {}, fechados());
+    return m.length ? `Hoje o médico atende <b>${m.map((x) => esc(x.onde) + (x.manha ? ", de manhã" : "")).join(" e ")}</b>` : "";
+  };
+  function mostrarAvisos() {
+    const el = $("#avisos"), hoje = agora().dia;
+    if (!el) return;
+    el.innerHTML = avisos.filter((a) => a.ate >= hoje).map((a) => `<div class="faixa-aviso">${I("bell")}<span>${esc(a.texto)}</span></div>`).join("");
+  }
+  async function buscarAvisos() {
+    if (!PUBLICA || !D.PORTAL) return;
+    try {
+      const r = await fetch(D.PORTAL + "/api/organograma/avisos");
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!Array.isArray(j.avisos)) return;
+      avisos = j.avisos.filter((a) => a && typeof a.texto === "string" && /^\d{4}-\d\d-\d\d$/.test(a.de) && /^\d{4}-\d\d-\d\d$/.test(a.ate));
+      mostrarAvisos();
+      if (avisos.some((a) => a.fecha) && rotaAtual().nome !== "buscar") { ultimaVista = null; rotear(); }
+    } catch (e) { /* sem internet: a página funciona sem os avisos */ }
+  }
+  // A busca que não achou nada vai ao Portal, sem dizer quem buscou, para a coordenação saber o que falta escrever.
+  // Espera a pessoa parar de digitar, manda cada frase uma vez, e nunca um número comprido (CPF, cartão, telefone).
+  let esperaSem = null;
+  const jaMandou = new Set();
+  function semResposta(q) {
+    clearTimeout(esperaSem);
+    if (!(PUBLICA || NO_GUIA)) return;
+    esperaSem = setTimeout(() => {
+      const termo = q.trim().replace(/\d(?:[\s.\-\/]*\d){5,}/g, "[número]").slice(0, 80);
+      const chave = B.normalizar(termo);
+      if (chave.length < 4 || jaMandou.has(chave) || jaMandou.size >= 10) return;
+      jaMandou.add(chave);
+      fetch((NO_GUIA ? "" : D.PORTAL) + "/api/organograma/sem-resposta", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ termo }), credentials: NO_GUIA ? "same-origin" : "omit" }).catch(() => {});
+    }, 2500);
+  }
+
+  // ---------- peças ----------
+  const ICO_DO_NO = { sms: "home", cms: "users", diretoria: "org", ouvidoria: "mega", "dep-adm": "file", rh: "user", financeiro: "coin", compras: "box", faturamento: "chart",
+    "dep-vig": "shield", visa: "shield", epidemio: "chart", endemias: "bug", imunizacao: "syr", visat: "user", "vig-ambiental": "drop", "dep-ab": "home", esf: "home", odonto: "tooth", ambulatorio: "steth", multi: "users",
+    "dep-esp": "steth", caps: "brain", "go-ab": "baby", pediatria: "baby", caf: "pill", ceaf: "pill", tfd: "bus", fisio: "leg", "dep-ue": "pulse", pa: "pulse", "coord-ue": "phone", "dep-incl": "puzzle", cria: "puzzle" };
+  const icoNo = (n) => ICO_DO_NO[n.id] || "org";
+  const ICO_DO_PAPEL = { coordenador: "org", enfermeiro: "steth", medico: "pulse", tecnico: "syr", acs: "home", ace: "bug", dentista: "tooth", asb: "tooth", farmaceutico: "pill", multiprof: "users", fisioterapeuta: "leg", recepcao: "phone", regulacao: "cal", motorista: "bus", fiscal: "shield" };
+  // O que o próprio dado diz por escrito: o telefone vira link de discar.
+  const soDigitos = (t) => String(t).replace(/\D/g, "");
+  const telHref = (t) => "tel:" + (soDigitos(t).length <= 4 ? soDigitos(t) : "+55" + soDigitos(t));
+  const telLink = (t) => `<a href="${telHref(t)}">${esc(t)}</a>`;
+  const SECRETARIA = "(42) 3912-7081";
+  const locaisDe = (id) => (D.LOCAIS && D.LOCAIS[id]) || [];
+  const visivel = (n) => n && (modo === "equipe" || n.publico);
+  const geoDe = (l) => (l && l.geo) || (l && l.lugar && D.LUGARES[l.lugar] && D.LUGARES[l.lugar].geo) || null;
+  const rotaPara = (geo) => `https://www.google.com/maps/dir/?api=1&destination=${geo.join(",")}`;
+  const btnLigar = (t, forte, rotulo) => `<a class="btn ${forte ? "forte" : ""}" href="${telHref(t)}">${I("phone")}${rotulo || esc(t)}</a>`;
+  const btnIr = (geo) => (geo ? `<a class="btn" href="${rotaPara(geo)}" target="_blank" rel="noopener">${I("nav")}Como chegar</a>` : "");
+  const btnZap = (texto) => `<a class="btn" href="https://wa.me/?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">${I("send")}WhatsApp</a>`;
+  const btnImprimir = `<button class="btn" type="button" data-imprimir>${I("print")}Imprimir</button>`;
+  const busca = (id, dica, valor) => `<div class="caixa">${I(id === "onde" ? "pin" : "search", "lupa")}<input id="${id}" type="search" autocomplete="off" enterkeyhint="search" aria-label="${esc(dica)}" placeholder="${esc(dica)}" value="${esc(valor || "")}"></div>`;
+  const linha = ({ ico, area, titulo, sub, href, abrir, fim }) => {
+    const c = `<span class="q">${I(ico)}</span><span class="tx"><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${fim || I("right", "seta")}`;
+    return abrir ? `<button type="button" class="linha" data-area="${area || "gestao"}" data-abrir="${abrir}">${c}</button>`
+      : `<a class="linha" data-area="${area || "gestao"}" href="${esc(href)}"${/^https?:/.test(href) ? ' target="_blank" rel="noopener"' : ""}>${c}</a>`;
+  };
+  const bloco = (ico, cor, titulo, sub, href) => `<a class="ladrilho" data-area="${cor}" href="${esc(href)}">${I(ico, "fundo")}<span class="q">${I(ico)}</span><b>${esc(titulo)}</b><small>${esc(sub)}</small></a>`;
+  const voltar = (href, texto) => `<p class="volta"><a href="${esc(href)}">${I("left")}${esc(texto)}</a></p>`;
+
+  function botaoCanal(id) {
+    const c = D.CANAIS[id];
+    if (!c || (c.so === "equipe" && modo !== "equipe")) return "";
+    if (c.tel) return `<a class="btn urg" href="tel:${esc(c.tel)}">${I("phone")}Ligar ${esc(c.tel)}</a>`;
+    if (c.email) return `<a class="btn forte" href="mailto:${esc(c.email)}">${esc(c.curto)} <small>${esc(c.email)}</small></a>`;
+    if (c.link) return `<a class="btn forte" href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.rotuloLink || c.nome)} ↗</a>`;
+    return "";
+  }
+  function blocoLocal(l, compacto) {
+    const p = [];
+    if (l.rotulo && !compacto) p.push(["home", `<b>${esc(l.rotulo)}</b>`]);
+    if (l.endereco) p.push(["pin", esc(l.endereco)]);
+    else if (l.semEndereco) p.push(["pin", "Zona rural, sem endereço de rua"]);
+    if (l.telefone) p.push(["phone", `${telLink(l.telefone)}${l.telefone2 ? " ou " + telLink(l.telefone2) : ""}${l.whatsapp ? " (também WhatsApp)" : ""}`]);
+    // Posto sem telefone (Lajeadinho, Lageado, Pontilhão, Água Branca): o caminho é a Secretaria (Paulo, 14/10/2026).
+    if (l.semTelefone) p.push(["phone", `Sem telefone no posto: fale com a Secretaria, ${telLink(SECRETARIA)}`]);
+    if (l.whatsappNum) p.push(["send", `WhatsApp ${telLink(l.whatsappNum)}`]);
+    if (l.email) p.push(["file", `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>`]);
+    if (l.horario) p.push(["clock", esc(l.horario)]);
+    return p.length ? `<div class="local">${p.map(([i, t]) => `<div>${I(i)}<span>${t}</span></div>`).join("")}</div>` : "";
+  }
+
   // ---------- rotas ----------
+  // Os endereços antigos continuam valendo (há links mandados por aí): #mapa e #unidades são hoje #postos.
+  const APELIDO = { mapa: "postos", unidades: "postos" };
+  const ABA = { buscar: "buscar", passo: "buscar", resposta: "buscar", canais: "buscar", quiz: "buscar", novo: "buscar", telefones: "buscar", org: "org", setor: "org", postos: "postos", cartaz: "postos", papeis: "papeis", pessoas: "pessoas" };
+  const decodificarParte = (s) => { try { return decodeURIComponent(s); } catch (e) { return ""; } };
   function rotaAtual() {
     const h = location.hash.replace(/^#/, "");
     const [caminho, qs] = h.split("?");
-    const [nome, arg] = decodeURIComponent(caminho || "buscar").split("/");
-    const q = new URLSearchParams(qs || "").get("q") || "";
-    return { nome: nome || "buscar", arg, q };
+    const [nome, arg] = decodificarParte(caminho || "buscar").split("/");
+    return { nome: APELIDO[nome] || nome || "buscar", arg, q: new URLSearchParams(qs || "").get("q") || "" };
   }
-  function marcarNav(nome) {
-    document.querySelectorAll("nav a").forEach((a) => {
-      if (a.dataset.rota === nome) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
-    });
-  }
-  let ultimaVista = null;
+  let ultimaVista = null, ultimoEndereco = null;
   function rotear() {
     const r = rotaAtual();
     let nome = r.nome;
-    if (nome === "setor") {
-      // Setor abre como painel POR CIMA da vista em que a pessoa estava.
-      if (!ultimaVista) { ultimaVista = "org"; desenhar("org", r); }
-      abrirSetor(r.arg);
-      return;
-    }
-    if (SO_EQUIPE.includes(nome) && modo !== "equipe") nome = "buscar";
-    if (!VISTAS[nome]) nome = "buscar";
-    if (dlg.open) dlg.close();
-    desenhar(nome, r);
-  }
-  function desenhar(nome, r) {
+    if ((SO_EQUIPE.includes(nome) && modo !== "equipe") || !VISTAS[nome]) nome = "buscar";
+    document.querySelectorAll("nav a").forEach((a) => {
+      if (a.dataset.rota === ABA[nome] || (modo === "equipe" && nome === "papeis" && a.dataset.rota === "pessoas")) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
     // Redesenhar a busca a cada tecla apagaria o que a pessoa digita.
-    if (nome === "buscar" && ultimaVista === "buscar" && $("#q")) { mostrarResultado(r.q); marcarNav(nome); return; }
-    ultimaVista = nome;
-    marcarNav(nome);
+    if (nome === "buscar" && ultimaVista === "buscar" && $("#q")) { if ($("#q").value !== r.q) $("#q").value = r.q; mostrarResultado(r.q); return; }
+    const mudou = ultimoEndereco !== null && ultimoEndereco !== location.hash;
+    ultimaVista = nome; ultimoEndereco = location.hash;
+    if (mapa) { mapa.remove(); mapa = null; }
+    document.body.dataset.vista = nome;
     VISTAS[nome](r);
+    if (mudou) window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", rotear);
 
-  // ---------- vista: BUSCAR ----------
-  const EXEMPLOS = {
-    cidadao: ["onde tomo vacina", "remédio de alto custo", "consulta em Curitiba", "dor de dente", "estou grávida", "foco de dengue", "quero reclamar", "fisioterapia"],
-    equipe: ["tirar férias", "quebrou o ar condicionado", "folha ponto", "notificar caso suspeito", "paciente para assistente social", "falta de material", "Jaqueline", "remédio de alto custo"],
-  };
-  const lupa = `<svg class="lupa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
-
+  // ---------- vista: INÍCIO ----------
   function vistaBuscar(r) {
-    main.innerHTML = `
-      <label class="sr" for="q">O que você precisa?</label>
-      <div class="caixa">${lupa}
-        <input id="q" type="search" autocomplete="off" enterkeyhint="search"
-          placeholder="${modo === "equipe" ? "Ex.: tirar férias, conserto, notificar, nome de alguém…" : "O que você precisa? Ex.: vacina, remédio, dentista…"}">
-        <button class="limpar" type="button" aria-label="Limpar">×</button>
-      </div>
-      <div class="exemplos"><span>Experimente:</span>${EXEMPLOS[modo].map((e) => `<button class="chip" data-ex="${esc(e)}">${esc(e)}</button>`).join("")}</div>
-      <div id="res" aria-live="polite"></div>`;
+    const eq = modo === "equipe";
+    main.innerHTML = `<div class="capa"><svg class="onda" viewBox="0 0 400 100" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M0 60h95l14-28 20 52 20-80 20 80 16-24h50l14-20 14 20h137"/></svg>
+        <h1>${eq ? "Por onde se pede?" : "Do que você precisa?"}</h1>
+        <p>${eq ? "Escreva o que você precisa resolver, ou o nome de alguém." : "Escreva do seu jeito ou toque num assunto."}</p>
+        <div class="caixa">${I("search", "lupa")}<input id="q" type="search" autocomplete="off" enterkeyhint="search" aria-label="${eq ? "O que você precisa resolver?" : "Do que você precisa?"}" placeholder="${eq ? "férias, conserto, nome…" : "vacina, remédio, dentista…"}"><button class="limpar" type="button" aria-label="Limpar">×</button></div>
+      </div><div id="res" aria-live="polite"></div>`;
     const inp = $("#q"), caixa = $(".caixa");
     inp.value = r.q;
     caixa.classList.toggle("tem", !!r.q);
@@ -271,286 +309,196 @@
       caixa.classList.toggle("tem", !!inp.value);
       clearTimeout(t);
       t = setTimeout(() => {
-        const alvo = "#buscar" + (inp.value.trim() ? "?q=" + encodeURIComponent(inp.value) : "");
-        history.replaceState(null, "", alvo);
+        history.replaceState(null, "", "#buscar" + (inp.value.trim() ? "?q=" + encodeURIComponent(inp.value) : ""));
+        ultimoEndereco = location.hash;
         mostrarResultado(inp.value);
       }, 140);
     });
     $(".limpar").addEventListener("click", () => { inp.value = ""; inp.dispatchEvent(new Event("input")); inp.focus(); });
-    main.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { inp.value = b.dataset.ex; inp.dispatchEvent(new Event("input")); }));
     mostrarResultado(r.q);
-    if (!r.q && matchMedia("(pointer:fine)").matches) inp.focus();
+    if (!r.q && matchMedia("(pointer:fine)").matches) inp.focus({ preventScroll: true });
+  }
+  const irDoPasso = (o) => o.link || (o.resposta ? "#resposta/" + o.resposta : "#passo/" + o.ir);
+  function inicio() {
+    if (modo === "equipe") {
+      const px = H.proximos(D.PRAZOS, D.REUNIOES, agora());
+      const mes = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("pt-BR", { month: "short", timeZone: "UTC" }).replace(".", "");
+      const falta = (n) => (n === 0 ? "é hoje" : n === 1 ? "é amanhã" : n <= 7 ? `faltam ${n} dias` : "");
+      return `<div class="dupla larga"><section><h2>Pedidos mais comuns</h2><div class="ladrilhos tres">${(D.ATALHOS_EQUIPE || []).map((a) => bloco(a.ico, a.cor, a.titulo, a.sub, "#resposta/" + a.resposta)).join("")}</div>
+          <div class="linhas duas">${linha({ ico: "steth", area: "ab", titulo: "Passo a passo", sub: "Para orientar um paciente, só tocando", href: "#passo" })}${linha({ ico: "flask", area: "esp", titulo: "Amostra, pedido ou paciente", sub: "Para onde vai cada um", href: "#passo/fluxo" })}</div></section>
+        <section><h2>Próximos prazos</h2><div class="linhas">${px.map((x, i) => {
+          const p = x.prazo || x.reuniao, f = falta(x.faltam);
+          return `<${x.prazo ? `a href="#resposta/${x.prazo.respostas[0]}"` : "div"} class="linha prazo ${i ? "" : "ja"}"><span class="data"><b>${+x.dia.slice(8)}</b><small>${mes(x.dia)}</small></span><span class="tx"><b>${esc(p.titulo)}</b><small>${esc(x.prazo ? p.sub : p.quando)}${f ? ` <strong>${f}</strong>` : ""}</small></span></${x.prazo ? "a" : "div"}>`;
+        }).join("")}</div></section></div>
+        <h2>Para consultar</h2><div class="linhas tres">${linha({ ico: "user", area: "incl", titulo: "Sou novo aqui", sub: "Comece por este caminho", href: "#novo" })}${linha({ ico: "send", area: "gestao", titulo: "Canais de comunicação", sub: "O que vai por cada um", href: "#canais" })}${linha({ ico: "phone", area: "ab", titulo: "Telefones", sub: "Numa folha, para imprimir", href: "#telefones" })}${linha({ ico: "quiz", area: "incl", titulo: "Quiz: por onde se pede?", sub: "Para treinar", href: "#quiz" })}${linha({ ico: "steth", area: "ab", titulo: "Quem faz o quê", sub: "O papel de cada profissão", href: "#papeis" })}${linha({ ico: "print", area: "adm", titulo: "Cartaz do posto", sub: "Horário, telefone e código", href: "#postos" })}</div>`;
+    }
+    const ops = D.PASSOS.inicio.opcoes;
+    return `<div class="sos">${I("pulse")}<div><b>Emergência</b><span>Dor no peito, falta de ar, acidente, desmaio</span></div><a class="btn" href="tel:192" aria-label="Ligar para o SAMU, 192">${I("phone")}<span class="so-largo">Ligar&nbsp;</span>192</a></div>
+      <h2>Escolha o assunto</h2><div class="ladrilhos">${ops.filter((o) => o.curto).map((o) => bloco(o.ico, o.cor, o.curto, o.sub, irDoPasso(o))).join("")}</div>
+      <div class="linhas tres">${linha({ ico: "pin", titulo: "Qual é o meu posto?", sub: "Diga o bairro ou a comunidade", href: "#postos" })}${linha({ ico: "pulse", area: "ue", titulo: "Pronto Atendimento", sub: "24 horas, todos os dias", abrir: "pa" })}${linha({ ico: "leg", area: "esp", titulo: "Fisioterapia", sub: "Com encaminhamento médico", href: "#resposta/fisio" })}${linha({ ico: "mega", titulo: "Reclamar, denunciar ou elogiar", sub: "Ouvidoria do SUS, telefone 156", href: "#passo/denuncia" })}${linha({ ico: "phone", titulo: "Falar com a Secretaria", sub: SECRETARIA, href: "#resposta/contato" })}${linha({ ico: "users", titulo: "Participar das decisões", sub: "Conselho Municipal de Saúde", href: "#resposta/participar" })}</div>`;
   }
 
-  // A resposta de uma pergunta de PERGUNTAS, com os canais, os telefones e os setores de destino.
-  // Usada pela busca e pelo fim do passo a passo.
+  // ---------- a RESPOSTA ----------
+  // A mesma na busca, no fim do passo a passo e no endereço #resposta/<id> (o que vai no WhatsApp).
+  function textoParaMandar(p) {
+    const passos = (p.comoPedir || []).map((t, i) => `${i + 1}. ${t}`).join("\n");
+    // O que é da equipe não ganha link: o endereço de fora não o abre.
+    return `*${p.titulo}*\n${p.resposta}${passos ? "\n\n" + passos : ""}${p.para === "equipe" ? "" : `\n\n${D.SITE}#resposta/${p.id}`}`;
+  }
+  // o ícone da pergunta: o do ladrilho que leva a ela; sem ladrilho, o do primeiro setor
+  function icoPergunta(p) {
+    const t = (D.ATALHOS_EQUIPE || []).find((x) => x.resposta === p.id) || D.PASSOS.inicio.opcoes.find((x) => x.ico && x.resposta === p.id);
+    const n = nosPorId[(p.destinos || [])[0]], d = { citopatologico: "flask", "exame-lab": "flask", "agendar-exame": "cal", gineco: "user", gestante: "baby", crianca: "baby" }[p.id];
+    return d ? d : t ? t.ico : n ? icoNo(n) : "search";
+  }
   function blocoResposta(p) {
+    const destinos = (p.destinos || []).map((id) => nosPorId[id]).filter(visivel);
+    const com = destinos.map((n) => ({ n, l: locaisDe(n.id)[0] })).filter((x) => x.l);
+    // Para o cidadão, o que começa no posto mostra primeiro como achar o posto, e não o endereço de quem coordena.
+    const noPosto = modo !== "equipe" && destinos[0] && destinos[0].id === "esf";
+    const q = noPosto ? null : com.find((x) => x.l.telefone) || com[0];
     const canais = [p.canal, p.extra].filter(Boolean).map(botaoCanal).join("");
-    const destinos = (p.destinos || []).map((id) => nosPorId[id]).filter(Boolean)
-      .filter((n) => modo === "equipe" || n.publico)
-      .map((n) => `<button class="chip" data-abrir="${n.id}">${esc(n.curto)} →</button>`).join("");
-    const ligar = (p.destinos || []).map((id) => nosPorId[id]).filter((n) => n && (modo === "equipe" || n.publico))
-      .map((n) => ({ n, l: locaisDe(n.id).find((l) => l.telefone) })).filter((x) => x.l).slice(0, 2)
-      .map((x) => `<a class="btn" href="${telHref(x.l.telefone)}">📞 ${esc(x.n.curto)} <small>${esc(x.l.telefone)}</small></a>`).join("");
-    return `<section class="resposta">
-        <p class="rot">${modo === "equipe" && p.para !== "equipe" ? "Para orientar o usuário" : "Resposta"}</p>
-        <p class="txt">${esc(p.resposta)}</p>
-        ${canais || destinos || ligar ? `<div class="acoes">${canais}${ligar}${destinos}</div>` : ""}
-      </section>`;
+    const prazo = modo === "equipe" && (D.PRAZOS || []).find((x) => x.respostas.includes(p.id));
+    const area = destinos[0] ? destinos[0].area : "gestao";
+    return `<div class="dupla resp"><section class="resposta" data-area="${area}">
+        <div class="faixa"><p class="rot">${modo === "equipe" && p.para !== "equipe" ? "Para orientar o usuário" : "Resposta"}</p><h2>${I(icoPergunta(p))}${esc(p.titulo)}</h2><p class="txt">${esc(p.resposta)}</p></div>
+        <div class="miolo">${(p.comoPedir || []).length ? `<h3>Como pedir</h3><ol class="passos">${p.comoPedir.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}
+          <div class="acoes">${canais}${btnZap(textoParaMandar(p))}${btnImprimir}</div></div></section>
+      <aside>${prazo ? `<div class="cartao amarelo"><p class="rot">Prazo</p><b class="grande">Até o dia ${prazo.dia}</b><p>de cada mês</p></div>` : ""}
+        ${q ? `<div class="cartao"><p class="rot">${p.para === "equipe" ? "Quem recebe" : "Onde"}</p><b class="nome">${esc(q.n.curto)}</b>${selo(q.l)}${blocoLocal(q.l, true)}<div class="acoes">${q.l.telefone ? btnLigar(q.l.telefone, !canais, "Ligar") : ""}${btnIr(geoDe(q.l))}<button class="btn" type="button" data-abrir="${q.n.id}">Ver o setor${I("right")}</button></div></div>` : ""}
+        ${destinos.some((n) => !q || n !== q.n) ? `<div class="linhas">${destinos.filter((n) => !q || n !== q.n).map((n) => linha(n.id === "esf" && modo !== "equipe" ? { ico: "pin", area: n.area, titulo: "Qual é o meu posto?", sub: "Diga onde você mora", href: "#postos" } : { ico: icoNo(n), area: n.area, titulo: n.curto, sub: noPosto && n.id === "imunizacao" ? "Coordena a vacinação" : "O que faz e como chegar", abrir: n.id })).join("")}</div>` : ""}</aside></div>`;
+  }
+  const parecidas = (ps) => (ps.length ? `<h2>Perguntas parecidas</h2><div class="linhas tres">${ps.map((a) => { const n = nosPorId[(a.destinos || [])[0]]; return linha({ ico: icoPergunta(a), area: n ? n.area : "gestao", titulo: a.titulo, href: "#resposta/" + a.id }); }).join("")}</div>` : "");
+  const valePara = (p) => p && (modo === "equipe" ? true : p.para !== "equipe");
+  function vistaResposta(r) {
+    const p = D.PERGUNTAS.find((x) => x.id === r.arg);
+    if (!valePara(p)) { location.replace("#buscar"); return; }
+    const alt = B.buscar(indice, p.termos[0], modo).alternativas.filter((a) => a.id !== p.id);
+    main.innerHTML = voltar("#buscar", "Início") + blocoResposta(p) + parecidas(alt);
   }
 
   function mostrarResultado(q) {
     const res = $("#res");
     if (!res) return;
-    if (!q || !q.trim()) { res.innerHTML = inicioBusca(); return; }
+    clearTimeout(esperaSem);
+    document.body.classList.toggle("buscando", !!(q && q.trim()));
+    if (!q || !q.trim()) { res.innerHTML = inicio(); return; }
     const R = B.buscar(indice, q, modo);
     let h = "";
-    if (R.resposta) {
-      h += blocoResposta(R.resposta);
-      if (R.alternativas.length) {
-        h += `<div class="tambem"><p class="entendi">Talvez você quis dizer também:</p>${R.alternativas.map((a) =>
-          `<details><summary>${esc(a.titulo || a.termos[0][0].toUpperCase() + a.termos[0].slice(1))}</summary><p>${esc(a.resposta)}</p>
-          <div class="acoes lista-links">${[a.canal].filter(Boolean).map(botaoCanal).join("")}${(a.destinos || []).map((id) => nosPorId[id]).filter(Boolean).filter((n) => modo === "equipe" || n.publico).map((n) => `<button class="chip" data-abrir="${n.id}">${esc(n.curto)} →</button>`).join("")}</div></details>`).join("")}</div>`;
-      }
-    }
+    if (R.resposta) h += blocoResposta(R.resposta) + parecidas(R.alternativas);
     // "Moro no Palmital": quando a pergunta cita uma localidade ou ponto de apoio pelo nome, a
     // resposta é a unidade que atende ali — é a dúvida mais comum de quem é do interior.
-    if (!R.resposta && R.unidades.length) {
-      const qn = " " + B.normalizar(q) + " ";
-      for (const u of R.unidades) {
-        const lugar = [...(u.localidades || []), ...(u.pontos || []).map((p) => p.nome)]
-          .find((l) => qn.includes(" " + B.normalizar(l) + " "));
-        if (!lugar) continue;
-        const tel = u.telefone ? `<a class="btn" href="${telHref(u.telefone)}">📞 ${esc(u.telefone)}</a>` : "";
-        h += `<section class="resposta"><p class="rot">Resposta</p>
-          <p class="txt">Quem mora em ${esc(lugar)} é atendido pela ${esc(u.nome)}.</p>
-          <div class="acoes">${tel}<a class="btn" href="#unidades">Ver a unidade →</a></div></section>`;
-        break;
-      }
+    const lugar = R.resposta ? null : lugarCitado(q, R.unidades);
+    if (lugar) h += cartaoPosto(lugar.u, lugar.nome);
+    if (!R.resposta && !R.setores.length && !R.pessoas.length && !R.unidades.length && !R.papeis.length) {
+      h += `<div class="cartao nada"><b class="nome">Não encontrei nada para “${esc(q)}”.</b>
+        <p>Tente com outras palavras (ex.: “remédio” em vez do nome do remédio). Se não souber a quem recorrer, a Secretaria encaminha:</p>
+        <div class="acoes">${botaoCanal("emailSMS")}${btnLigar(SECRETARIA)}</div></div>`;
+      semResposta(q);
     }
-    const nada = !R.resposta && !R.setores.length && !R.pessoas.length && !R.unidades.length && !R.papeis.length;
-    if (nada) {
-      h += `<div class="nada">
-        <p><b>Não encontrei nada para “${esc(q)}”.</b></p>
-        <p>Tente com outras palavras (ex.: “remédio” em vez do nome do remédio) ou veja o <a href="#org">organograma completo</a>.</p>
-        <p>Se ainda assim não souber a quem recorrer, a Secretaria encaminha:</p>
-        <div class="lista-links">${botaoCanal("emailSMS")}</div>
-      </div>`;
-    }
-    if (R.pessoas.length) {
-      h += `<h3>Pessoas</h3><div class="tabela">${R.pessoas.map((x) => linhaPessoa(x._p)).join("")}</div>`;
-    }
-    if (R.setores.length) h += `<h3>${R.resposta ? "Onde" : "Serviços e setores"}</h3><div class="grade">${R.setores.map(cartaoSetor).join("")}</div>`;
-    if (R.unidades.length) h += `<h3>Unidades de Saúde</h3><div class="grade">${R.unidades.map(cartaoUnidade).join("")}</div>`;
-    if (R.papeis.length && !R.resposta) h += `<h3>Profissões</h3><div class="grade">${R.papeis.map(cartaoPapel).join("")}</div>`;
+    if (R.pessoas.length) h += `<h2>Pessoas</h2><div class="tabela">${R.pessoas.map((x) => linhaPessoa(x._p, true)).join("")}</div>`;
+    const jaMostrados = new Set(R.resposta ? R.resposta.destinos || [] : []);
+    const setores = R.setores.filter((n) => !jaMostrados.has(n.id));
+    if (setores.length) h += `<h2>${R.resposta ? "Outros serviços ligados" : "Serviços e setores"}</h2><div class="linhas duas">${setores.map((n) => linha({ ico: icoNo(n), area: n.area, titulo: n.curto, sub: n.oque, abrir: n.id })).join("")}</div>`;
+    const unis = R.unidades.filter((u) => !lugar || u !== lugar.u);
+    if (unis.length) h += `<h2>Postos de saúde</h2><div class="linhas duas">${unis.map(linhaPosto).join("")}</div>`;
+    if (R.papeis.length && !R.resposta) h += `<h2>Profissões</h2><div class="lista-papeis">${R.papeis.map(cartaoPapel).join("")}</div>`;
     res.innerHTML = h;
   }
-
-  function inicioBusca() {
-    const deps = D.NOS.filter((n) => n.tipo === "departamento");
-    const topo = modo === "equipe"
-      ? `<h3>Quem recebe o quê</h3><div class="grade">${["rhSaude", "emailRH", "oxy", "sigss", "emailSMS"].map(cartaoCanal).join("")}</div>`
-      : `<h3>Precisa agora?</h3><div class="grade">
-          <div class="canal"><span class="nm">Emergência com risco de vida</span><p>Dor no peito, falta de ar, acidente grave, desmaio.</p><div class="ac">${botaoCanal("samu")}<button class="btn" data-abrir="pa">Pronto Atendimento 24h →</button></div></div>
-          <div class="canal"><span class="nm">Consulta, vacina, remédio, exame</span><p>Comece pela Unidade de Saúde da Família do seu bairro ou localidade.</p><div class="ac"><a class="btn forte" href="#unidades">Ver as 12 unidades</a></div></div>
-          <div class="canal"><span class="nm">Reclamar, sugerir ou elogiar</span><p>Ouvidoria do SUS: telefone 156, com sigilo e resposta em até 30 dias.</p><div class="ac">${botaoCanal("ouvidoria")}</div></div>
-        </div>`;
-    return `${topo}<h3>Os departamentos</h3><div class="grade">${deps.map(cartaoSetor).join("")}</div>`;
-  }
-
-  // ---------- vista: ORGANOGRAMA (árvore) ----------
-  // Secretaria → Conselho, Diretoria e Ouvidoria → os 6 departamentos (lado a lado) → os setores de
-  // cada um (em lista) → as 12 unidades, dentro do Setor das ESF. Na tela larga, a árvore fica numa
-  // "tela" que se arrasta e aproxima; no celular, o CSS a transforma em lista recuada.
-  const filhosDe = (pai) => D.NOS.filter((n) => n.pai === pai);
-  function caixa(n, cls, extra) {
-    const quem = [...new Set(responsaveis(n.id).map((x) => x.p.nome))];
-    return `<div class="cx ${cls || ""}" data-area="${n.area}" data-no="${n.id}"><button class="abre" type="button" data-abrir="${n.id}">${esc(n.curto)}${quem.length ? `<small>${esc(quem.join(", "))}</small>` : ""}</button>${extra || ""}</div>`;
-  }
-  const botaoAlterna = (qtd, aberto) => `<button class="mais" type="button" data-alterna data-qtd="${qtd}" aria-expanded="${aberto}" aria-label="${aberto ? "Fechar" : "Abrir"} os ${qtd} de baixo">${qtd} ${aberto ? "▾" : "▸"}</button>`;
-  function arvoreHtml() {
-    const setor = (n) => n.id === "esf"
-      ? `<li class="fechado">${caixa(n, "", botaoAlterna(D.UNIDADES.length, false))}<ul class="v">${D.UNIDADES.map((u) =>
-          `<li><div class="cx uni-no" data-area="ab" data-uni="${u.id}"><button class="abre" type="button" data-ir-uni="${u.id}">${esc(u.nome)}</button></div></li>`).join("")}</ul></li>`
-      : `<li>${caixa(n)}</li>`;
-    const dep = (d) => {
-      const fs = filhosDe(d.id);
-      return `<li>${caixa(d, "dep", fs.length ? botaoAlterna(fs.length, true) : "")}${fs.length ? `<ul class="v">${fs.map(setor).join("")}</ul>` : ""}</li>`;
-    };
-    // Conselho e Ouvidoria ficam ao lado da Secretaria (tracejado), como no organograma dos slides.
-    return `<ul class="h"><li><div class="lat-linha">${caixa(nosPorId.cms, "topo lateral")}<span class="tr"></span>${caixa(nosPorId.sms, "topo")}<span class="tr"></span>${caixa(nosPorId.ouvidoria, "topo lateral")}</div>
-      <ul class="h"><li>${caixa(nosPorId.diretoria, "topo")}
-        <ul class="h">${filhosDe("diretoria").map(dep).join("")}</ul></li></ul>
-    </li></ul>`;
-  }
-  function alternar(li, aberto) {
-    li.classList.toggle("fechado", !aberto);
-    const b = li.querySelector(":scope > .cx [data-alterna]");
-    if (b) { const q = b.dataset.qtd; b.textContent = `${q} ${aberto ? "▾" : "▸"}`; b.setAttribute("aria-expanded", String(aberto)); b.setAttribute("aria-label", `${aberto ? "Fechar" : "Abrir"} os ${q} de baixo`); }
-  }
-  let camera = null; // {x, y, s}: guardada enquanto a página está aberta, para voltar do painel no mesmo lugar
-  function vistaOrg() {
-    main.innerHTML = `
-      <h2>Organograma da Secretaria Municipal de Saúde</h2>
-      <p class="intro">Toque numa caixa para ver o que o setor faz, quem responde por ele e como chegar. O botão com o número, ao lado da caixa, abre e fecha o que está embaixo.</p>
-      <div class="arv-barra">
-        <input id="achar" type="search" autocomplete="off" placeholder="Achar no organograma: vacina, CAPS, ${modo === "equipe" ? "um nome, " : ""}Rosas…" aria-label="Achar no organograma">
-        <div class="zoom"><button type="button" data-z="mais" aria-label="Aproximar">+</button><button type="button" data-z="menos" aria-label="Afastar">−</button><button type="button" data-z="ajustar">Ajustar</button><button type="button" data-z="abrir">Abrir tudo</button><button type="button" data-z="fechar">Fechar tudo</button></div>
-      </div>
-      <p class="arv-dica">Arraste para mover. Para aproximar: os botões + e −, Ctrl + rodinha do mouse, ou dois dedos.</p>
-      <div class="legenda">${Object.entries(D.AREAS).filter(([k]) => k !== "gestao").map(([k, a]) => `<span data-area="${k}"><i></i>${esc(a.nome)}</span>`).join("")}</div>
-      <div class="arv-tela" id="tela"><div class="arv" id="arv">${arvoreHtml()}</div></div>`;
-    const tela = $("#tela"), arv = $("#arv");
-    const larga = () => matchMedia("(min-width:761px)").matches;
-    const aplicar = () => { arv.style.transform = larga() && camera ? `translate(${camera.x}px,${camera.y}px) scale(${camera.s})` : ""; };
-    const ajustar = () => {
-      // a árvore pode já ter sido trocada por outra (as pessoas chegaram e a vista foi redesenhada): largura 0, nada a fazer
-      if (!larga() || !arv.isConnected || !arv.offsetWidth) return;
-      const s = Math.min(1, (tela.clientWidth - 16) / arv.offsetWidth);
-      camera = { s, x: (tela.clientWidth - arv.offsetWidth * s) / 2, y: 8 };
-      aplicar();
-    };
-    const zoomEm = (f, cx, cy) => {
-      if (!camera) return;
-      const ns = Math.min(2, Math.max(0.3, camera.s * f));
-      camera.x = cx - (cx - camera.x) * (ns / camera.s);
-      camera.y = cy - (cy - camera.y) * (ns / camera.s);
-      camera.s = ns;
-      aplicar();
-    };
-    const centrar = (el) => {
-      if (!larga()) { el.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
-      if (!camera) ajustar();
-      const a = arv.getBoundingClientRect(), r = el.getBoundingClientRect();
-      const ex = (r.left - a.left) / camera.s + r.width / camera.s / 2, ey = (r.top - a.top) / camera.s + r.height / camera.s / 2;
-      camera.s = Math.max(camera.s, 0.85);
-      camera.x = tela.clientWidth / 2 - ex * camera.s;
-      camera.y = tela.clientHeight / 2 - ey * camera.s;
-      aplicar();
-    };
-
-    // botões
-    main.querySelector(".zoom").addEventListener("click", (e) => {
-      const z = e.target.closest("[data-z]");
-      if (!z) return;
-      const c = [tela.clientWidth / 2, tela.clientHeight / 2];
-      if (z.dataset.z === "mais") zoomEm(1.25, ...c);
-      else if (z.dataset.z === "menos") zoomEm(0.8, ...c);
-      else if (z.dataset.z === "ajustar") ajustar();
-      else { arv.querySelectorAll("li").forEach((li) => { if (li.querySelector(":scope > .cx [data-alterna]")) alternar(li, z.dataset.z === "abrir"); }); ajustar(); }
-    });
-    arv.addEventListener("click", (e) => {
-      const t = e.target.closest("[data-alterna]");
-      if (t) { e.stopPropagation(); const li = t.closest("li"); alternar(li, li.classList.contains("fechado")); return; }
-      const u = e.target.closest("[data-ir-uni]");
-      if (u) location.hash = "#mapa/" + u.dataset.irUni;
-    });
-
-    // arrastar e aproximar (um dedo/mouse arrasta; dois dedos aproximam)
-    const toques = new Map();
-    let arrastou = false, ini = null;
-    tela.addEventListener("pointerdown", (e) => {
-      if (!larga()) return;
-      toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      arrastou = false; ini = { x: e.clientX, y: e.clientY };
-    });
-    tela.addEventListener("pointermove", (e) => {
-      if (!toques.has(e.pointerId) || !camera) return;
-      const ant = toques.get(e.pointerId);
-      if (toques.size === 1) {
-        if (!arrastou && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 5) return;
-        if (!arrastou) { arrastou = true; tela.classList.add("arrastando"); try { tela.setPointerCapture(e.pointerId); } catch (x) {} }
-        camera.x += e.clientX - ant.x; camera.y += e.clientY - ant.y; aplicar();
-      } else if (toques.size === 2) {
-        const [p1, p2] = [...toques.entries()].map(([id, p]) => (id === e.pointerId ? { x: e.clientX, y: e.clientY } : p));
-        const [q1, q2] = [...toques.values()];
-        const d0 = Math.hypot(q1.x - q2.x, q1.y - q2.y), d1 = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-        const b = tela.getBoundingClientRect();
-        if (d0 > 0) zoomEm(d1 / d0, (p1.x + p2.x) / 2 - b.left, (p1.y + p2.y) / 2 - b.top);
-        arrastou = true;
-      }
-      toques.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    });
-    const solta = (e) => { toques.delete(e.pointerId); if (!toques.size) tela.classList.remove("arrastando"); };
-    tela.addEventListener("pointerup", solta);
-    tela.addEventListener("pointercancel", solta);
-    // depois de arrastar, o clique que o navegador dispara ao soltar não abre a caixa
-    tela.addEventListener("click", (e) => { if (arrastou) { e.stopPropagation(); e.preventDefault(); arrastou = false; } }, true);
-    tela.addEventListener("wheel", (e) => {
-      if (!larga() || !(e.ctrlKey || e.metaKey)) return;
-      e.preventDefault();
-      const b = tela.getBoundingClientRect();
-      zoomEm(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top);
-    }, { passive: false });
-
-    // achar: acende o que a busca encontra e o caminho até ele
-    let t;
-    $("#achar").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => acender(e.target.value), 160); });
-    function acender(q) {
-      arv.querySelectorAll(".acesa,.caminho").forEach((x) => x.classList.remove("acesa", "caminho"));
-      arv.classList.toggle("filtrando", !!q.trim());
-      if (!q.trim()) return;
-      const R = B.buscar(indice, q, modo);
-      const nos = new Set([...(R.resposta ? R.resposta.destinos || [] : []), ...R.setores.slice(0, 3).map((s) => s.id)]);
-      const unis = new Set(R.unidades.map((u) => u.id));
-      for (const p of R.pessoas.slice(0, 3)) for (const v of p._p.vinculos) v.unidade ? unis.add(v.unidade) : v.setor && nos.add(v.setor);
-      const alvos = [...arv.querySelectorAll(".cx")].filter((c) => nos.has(c.dataset.no) || unis.has(c.dataset.uni));
-      for (const c of alvos) {
-        c.classList.add("acesa");
-        // sobe pelos ramos: cada caixa acima é "caminho", e o ramo fechado que esconde o alvo abre
-        for (let li = c.closest("li"); li && arv.contains(li); li = li.parentElement.closest("li")) {
-          const cx = li.querySelector(":scope > .cx");
-          if (cx === c) continue;
-          if (cx) cx.classList.add("caminho");
-          if (li.classList.contains("fechado")) alternar(li, true);
-        }
-      }
-      if (alvos[0]) requestAnimationFrame(() => centrar(alvos[0]));
-    }
-
-    requestAnimationFrame(() => { if (!arv.isConnected) return; if (camera && larga()) aplicar(); else ajustar(); });
-    reaplicarOrg = () => { if (camera && larga()) aplicar(); else if (larga()) ajustar(); else aplicar(); };
-  }
-  let reaplicarOrg = () => {};
-  window.addEventListener("resize", () => { if (ultimaVista === "org") reaplicarOrg(); });
 
   // ---------- vista: PASSO A PASSO ----------
   // O caminho inteiro fica no endereço (#passo/consulta~=crianca), então o "voltar" do navegador
   // funciona e o link pode ser mandado para alguém. "=id" é uma resposta de PERGUNTAS.
   function vistaPasso(r) {
     const segs = (r.arg || "").split("~").filter(Boolean);
-    const trilha = [];
-    let atual = "inicio";
-    for (const s of segs) {
-      const op = ((D.PASSOS[atual] || {}).opcoes || []).find((o) => o.ir === s || "=" + o.resposta === s);
-      if (!op) break;
-      trilha.push(op.rotulo);
-      if (op.ir) atual = op.ir;
-    }
     const ultimo = segs[segs.length - 1] || "inicio";
-    const ir = (seg) => "#passo/" + [...segs, seg].map(encodeURIComponent).join("~");
-    let h = trilha.length ? `<p class="trilho">Você escolheu: ${trilha.map((t) => `<b>${esc(t)}</b>`).join(" › ")}</p>` : "";
-    if (ultimo.startsWith("=")) {
-      const p = D.PERGUNTAS.find((x) => x.id === ultimo.slice(1));
-      if (p) {
-        const nos = (p.destinos || []).map((id) => nosPorId[id]).filter((n) => n && (modo === "equipe" || n.publico));
-        h += blocoResposta(p) + (nos.length ? `<h3>Onde</h3><div class="grade">${nos.map(cartaoSetor).join("")}</div>` : "");
-      } else h += `<p class="nada">Não encontrei essa resposta. Recomece ou digite a sua dúvida na busca.</p>`;
-    } else {
-      const passo = D.PASSOS[ultimo] || D.PASSOS.inicio;
-      const ops = passo.opcoes.filter((o) => o.para !== "equipe" || modo === "equipe");
-      h += `<p class="pg">${esc(passo.pergunta)}</p>${passo.ajuda ? `<p class="ajuda">${esc(passo.ajuda)}</p>` : ""}
-        <div class="opcoes">${ops.map((o) => `<a class="opcao" href="${o.link || ir(o.ir || "=" + o.resposta)}"><span class="em" aria-hidden="true">${o.em}</span><span>${esc(o.rotulo)}</span></a>`).join("")}</div>`;
-    }
-    const nav = segs.length
-      ? `<div class="passo-nav"><a class="btn" href="${segs.length > 1 ? "#passo/" + segs.slice(0, -1).map(encodeURIComponent).join("~") : "#passo"}">← Voltar</a><a class="btn" href="#passo">Recomeçar</a><a class="btn" href="#buscar">Prefiro digitar</a></div>`
-      : `<div class="passo-nav"><a class="btn" href="#buscar">Prefiro digitar a minha dúvida</a></div>`;
-    main.innerHTML = `<h2>Passo a passo</h2>
-      <p class="intro">Não sabe o que digitar? Responda com um toque e chegue ao lugar certo.</p>
-      <div class="passo">${h}${nav}</div>`;
-    if (main.getBoundingClientRect().top < 0) main.scrollIntoView();
+    if (ultimo.startsWith("=")) { location.replace("#resposta/" + ultimo.slice(1)); return; }
+    const passo = D.PASSOS[ultimo] || D.PASSOS.inicio;
+    const ops = passo.opcoes.filter((o) => o.para !== "equipe" || modo === "equipe");
+    main.innerHTML = voltar(segs.length > 1 ? "#passo/" + segs.slice(0, -1).map(encodeURIComponent).join("~") : "#buscar", segs.length > 1 ? "Voltar" : "Início") + `<div class="passo">
+      <h1 class="tit">${esc(passo.pergunta)}</h1>${passo.ajuda ? `<p class="intro">${esc(passo.ajuda)}</p>` : ""}
+      <div class="opcoes">${ops.map((o) => `<a class="opcao" href="${o.link || (o.resposta ? "#resposta/" + o.resposta : "#passo/" + [...segs, o.ir].map(encodeURIComponent).join("~"))}"><span class="em" aria-hidden="true">${o.em}</span><span>${esc(o.rotulo)}</span>${I("right", "seta")}</a>`).join("")}</div></div>`;
   }
 
+  // ---------- vista: ORGANOGRAMA ----------
+  // Uma coluna por departamento, na cor que a equipe já conhece. Tudo numa tela, sem arrastar nem aproximar (Paulo, 27/12/2026).
+  // No celular, cada departamento abre com um toque (o CSS esconde os setores; a classe "aberto" mostra).
+  const filhosDe = (pai) => D.NOS.filter((n) => n.pai === pai);
+  const nomesDe = (n, max) => { const q = [...new Set(responsaveis(n.id).map((x) => x.p.nome))]; return q.slice(0, max).join(", ") + (q.length > max ? ` e mais ${q.length - max}` : ""); };
+  const abertos = new Set();
+  function vistaOrg() {
+    const topo = (id, cls) => { const n = nosPorId[id], q = nomesDe(n, 2); return `<button type="button" class="topo ${cls}" data-no="${id}" data-abrir="${id}"><b>${esc(n.curto)}</b>${q ? `<small>${esc(q)}</small>` : ""}</button>`; };
+    main.innerHTML = `<div class="cab-vista"><h1 class="tit">Organograma</h1>${busca("achar", modo === "equipe" ? "Achar: vacina, CAPS, um nome…" : "Achar: vacina, CAPS, farmácia…")}</div>
+      <div class="arv" id="arv"><div class="topos">${topo("cms", "lado")}<i class="tr"></i>${topo("sms", "sms")}<i class="tr"></i>${topo("ouvidoria", "lado")}</div>
+        <i class="haste"></i>${topo("diretoria", "dir")}<i class="haste"></i><i class="ramo"></i>
+        <div class="deps">${filhosDe("diretoria").map((d) => { const q = nomesDe(d, 2); return `<section class="dep ${abertos.has(d.id) ? "aberto" : ""}" data-area="${d.area}" data-dep="${d.id}">
+          <div class="cab"><button type="button" class="nome-dep" data-no="${d.id}" data-abrir="${d.id}">${I(icoNo(d))}<span><b>${esc(d.curto)}</b>${q ? `<small>${esc(q)}</small>` : ""}</span></button><button type="button" class="abre" data-dobra="${d.id}" aria-expanded="${abertos.has(d.id)}" aria-label="Mostrar os setores de ${esc(d.curto)}">${I("down")}</button></div>
+          <div class="setores">${filhosDe(d.id).map((n) => { const s = nomesDe(n, 2); return n.id === "esf"
+            ? `<a class="no postos" data-no="esf" href="#postos"><b>${D.UNIDADES.length} postos (ESF)</b><small>${s ? esc(s) + ". " : ""}Ver todos</small></a>`
+            : `<button type="button" class="no" data-no="${n.id}" data-abrir="${n.id}"><b>${esc(n.curto)}</b>${s ? `<small>${esc(s)}</small>` : ""}</button>`; }).join("")}</div></section>`; }).join("")}</div></div>`;
+    const arv = $("#arv");
+    const dobrar = (sec, sim) => { sec.classList.toggle("aberto", sim); sim ? abertos.add(sec.dataset.dep) : abertos.delete(sec.dataset.dep); $(".abre", sec).setAttribute("aria-expanded", String(sim)); };
+    arv.addEventListener("click", (e) => {
+      const sec = e.target.closest(".dep");
+      if (!sec || !e.target.closest(".cab")) return;
+      // no celular, o cabeçalho inteiro abre e fecha; no computador, ele leva à página do departamento
+      if (e.target.closest("[data-dobra]") || matchMedia("(max-width:760px)").matches) { e.preventDefault(); e.stopPropagation(); dobrar(sec, !sec.classList.contains("aberto")); }
+    });
+    let t;
+    $("#achar").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => {
+      const q = e.target.value;
+      arv.querySelectorAll(".acesa").forEach((x) => x.classList.remove("acesa"));
+      arv.classList.toggle("filtrando", !!q.trim());
+      if (!q.trim()) return;
+      const R = B.buscar(indice, q, modo);
+      const nos = new Set([...(R.resposta ? R.resposta.destinos || [] : []), ...R.setores.slice(0, 3).map((s) => s.id)]);
+      if (R.unidades.length && !R.resposta) nos.add("esf");
+      for (const p of R.pessoas.slice(0, 3)) for (const v of p._p.vinculos) if (v.setor) nos.add(v.setor);
+      const alvos = [...arv.querySelectorAll("[data-no]")].filter((c) => nos.has(c.dataset.no));
+      for (const c of alvos) { c.classList.add("acesa"); const s = c.closest(".dep"); if (s) dobrar(s, true); }
+      if (alvos[0]) alvos[0].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }, 160); });
+  }
+
+  // ---------- vista: A PÁGINA DO SERVIÇO ----------
+  function vistaSetor(r) {
+    const n = nosPorId[r.arg];
+    if (!n) { location.replace("#org"); return; }
+    const pai = n.pai ? nosPorId[n.pai] : null;
+    const pub = n.publico, eq = modo === "equipe" ? n.equipe : null, locs = locaisDe(n.id), l = locs[0] || {};
+    const quem = responsaveis(n.id), eqs = modo === "equipe" ? equipeDoSetor(n.id) : [];
+    const filhos = D.NOS.filter((x) => x.pai === n.id && !x.lateral), papeis = D.PAPEIS.filter((p) => p.onde.includes(n.id));
+    const s = selo(l);
+    const texto = `*${n.nome}*\n${(pub && pub.texto) || n.oque}${l.endereco ? "\nEndereço: " + l.endereco : ""}${l.telefone ? "\nTelefone: " + l.telefone : ""}${l.horario ? "\nHorário: " + l.horario : ""}${pub ? `\n${D.SITE}#setor/${n.id}` : ""}`;
+    const c = [];
+    if (pub && pub.texto) c.push(`<div class="cartao"><p class="rot">${modo === "equipe" ? "Para orientar o cidadão" : "Para você"}</p><p class="fala">${esc(pub.texto)}</p>${n.levar ? `<h3>O que levar</h3><ul class="levar">${n.levar.map((x) => `<li>${I("check")}${esc(x)}</li>`).join("")}</ul>` : ""}${pub.canal ? `<div class="acoes">${botaoCanal(pub.canal)}</div>` : ""}</div>`);
+    if (!pub && modo !== "equipe") c.push(`<div class="cartao"><p class="fala">É um setor interno da Secretaria, sem atendimento direto ao público. Na dúvida, fale com a Secretaria.</p><div class="acoes">${botaoCanal("emailSMS")}</div></div>`);
+    if (eq && eq.texto) c.push(`<div class="cartao"><p class="rot">Para a equipe</p><p class="fala">${esc(eq.texto)}</p>${eq.canal ? `<div class="acoes">${botaoCanal(eq.canal)}</div>` : ""}</div>`);
+    for (const x of n.naoE || []) c.push(`<div class="cartao amarelo"><p class="rot">Não é aqui</p><p class="fala">${esc(x.texto)}</p><div class="acoes"><button class="btn" type="button" data-abrir="${x.ir}">${esc(nosPorId[x.ir].curto)}${I("right")}</button></div></div>`);
+    c.push(`<div class="cartao"><p class="rot">O que faz</p><p>${esc(n.oque)}</p></div>`);
+    if (locs.length) c.push(`<div class="cartao"><p class="rot">Onde e quando</p>${locs.map((x, i) => `<div class="um-local">${blocoLocal(x, false)}${i ? `<div class="acoes">${selo(x)}${btnIr(geoDe(x))}</div>` : ""}</div>`).join("")}</div>`);
+    if (modo === "equipe" || quem.length) c.push(`<div class="cartao"><p class="rot">Quem responde</p>${quem.length ? quem.map(({ p, v }) => gente(p.nome, v.funcao, v.papel, n.area)).join("") : `<p>${esc(n.semResponsavel || "Ainda sem responsável cadastrado.")}</p>`}</div>`);
+    if (eqs.length) c.push(`<div class="cartao"><p class="rot">Equipe do setor (${eqs.length})</p>${porFuncao(eqs).map(([f, xs]) => `<p class="grupo"><b>${esc(f)}</b><br>${xs.map((x) => esc(x.p.nome)).join("<br>")}</p>`).join("")}</div>`);
+    main.innerHTML = `${voltar(n.tipo === "setor" && pai ? "#setor/" + pai.id : "#org", n.tipo === "setor" && pai ? pai.curto : "Organograma")}
+      <div class="ficha" data-area="${n.area}"><div class="capa-ficha"><span class="q">${I(icoNo(n))}</span><div><h1>${esc(n.curto)}</h1>${n.nome !== n.curto ? `<p>${esc(n.nome)}</p>` : ""}${s}</div></div>
+      <div class="barra">${l.telefone ? btnLigar(l.telefone, true, "Ligar") : ""}${btnIr(geoDe(l))}${btnZap(texto)}${btnImprimir}</div>
+      <div class="cartoes">${c.join("")}</div></div>
+      ${filhos.length ? `<h2>${n.tipo === "departamento" ? "Setores" : "Abaixo"}</h2><div class="linhas tres">${filhos.map((f) => linha({ ico: icoNo(f), area: f.area, titulo: f.curto, abrir: f.id })).join("")}</div>` : ""}
+      ${n.id === "esf" ? `<h2>Os ${D.UNIDADES.length} postos</h2><div class="linhas duas">${D.UNIDADES.map(linhaPosto).join("")}</div>` : ""}
+      ${papeis.length ? `<h2>Quem trabalha aqui</h2><div class="lista-papeis">${papeis.map(cartaoPapel).join("")}</div>` : ""}`;
+  }
+
+  const ORDEM_FUNCAO = ["Enfermeiro", "Médico", "Cirurgião", "Técnico(a) de Enfermagem", "Auxiliar de Enfermagem", "Agente Comunitário", "Auxiliar em Saúde Bucal"];
+  const rankFuncao = (f) => { const i = ORDEM_FUNCAO.findIndex((o) => f.startsWith(o)); return i < 0 ? 99 : i; };
+  function porFuncao(xs) {
+    const grupos = new Map();
+    for (const x of xs) {
+      const f = x.v.funcao || "Outros";
+      if (!grupos.has(f)) grupos.set(f, []);
+      grupos.get(f).push(x);
+    }
+    return [...grupos.entries()].sort((a, b) => rankFuncao(a[0]) - rankFuncao(b[0]));
+  }
   // ---------- vista: QUIZ (equipe) ----------
   // Para treinar servidor novo: "por onde se pede isso?". As perguntas e as respostas certas vêm
   // de dados.js (QUIZ), e a explicação de cada uma é o texto que a própria página já mostra.
@@ -572,7 +520,7 @@
       const msg = quiz.acertos === total ? "Gabaritou! Você sabe o caminho de tudo." : quiz.acertos >= total * 0.7 ? "Muito bem: você conhece os caminhos." : "Vale rever as respostas: elas estão todas na busca e no organograma.";
       h = `<p class="fim">${quiz.acertos} de ${total}</p><p>${esc(msg)}</p>
         ${recorde && quiz.acertos <= recorde ? `<p class="entendi">Seu recorde neste aparelho: ${recorde} de ${total}.</p>` : quiz.acertos > recorde ? `<p class="entendi">Novo recorde neste aparelho.</p>` : ""}
-        <div class="passo-nav"><button class="btn forte" type="button" data-quiz="denovo">Jogar de novo</button><a class="btn" href="#canais">Ver os canais</a></div>`;
+        <div class="passo-nav"><button class="btn forte" type="button" data-quiz="denovo">Jogar de novo</button><a class="btn" href="#buscar">Voltar ao início</a></div>`;
     } else {
       const q = D.QUIZ[quiz.ordem[quiz.i]];
       if (!quiz.opcoes) quiz.opcoes = embaralhar(q.opcoes.map((t, k) => ({ t, certa: k === 0 })));
@@ -602,9 +550,10 @@
     }));
   }
 
-  // ---------- vista: MAPA ----------
-  // Leaflet (cdnjs) e o mapa do OpenStreetMap, carregados só quando alguém abre o mapa: quem só usa
-  // a busca, no posto com sinal ruim, não paga por eles. Posições em dados.js (LUGARES e UNIDADES).
+  // ---------- vista: POSTOS E MAPA ----------
+  // "Onde você mora?" → o posto, se está aberto e onde o médico atende hoje; o mapa ao lado. Leaflet (cdnjs) e o mapa do
+  // OpenStreetMap só carregam aqui: quem só usa a busca, no posto com sinal ruim, não paga por eles.
+  // No Portal não há mapa (a CSP de lá não aceita o de fora): ficam a busca e a lista, e um link para o site do cidadão.
   let promessaLeaflet = null, mapa = null;
   function carregarLeaflet() {
     if (window.L) return Promise.resolve(window.L);
@@ -636,320 +585,254 @@
   function popupDoPonto(p) {
     if (p.uni) {
       const u = p.uni;
-      return `<b>${esc(u.nome)}</b>${blocoLocal(u, true)}${u.semEndereco ? `<div class="local" style="color:var(--muted)">Zona rural, sem endereço de rua.</div>` : ""}
-        ${u.pontos && u.pontos.length ? `<div class="local">🏠 Também atende em: ${u.pontos.map((x) => esc(x.nome) + (x.dias ? ` (médico: ${esc(x.dias)})` : "")).join(", ")}</div>` : ""}
-        ${equipeDaUnidade(u)}
-        <div class="acoes"><a class="chip" href="https://www.google.com/maps/dir/?api=1&destination=${u.geo.join(",")}" target="_blank" rel="noopener">Como chegar ↗</a></div>`;
+      const med = medicoDe(u);
+      return `<b>${esc(curtoPosto(u))}</b>${selo(u)}${med ? `<p>${med}</p>` : ""}${blocoLocal(u, true)}
+        <div class="acoes"><a class="chip" href="#postos/${u.id}">Ver o posto</a><a class="chip" href="${rotaPara(u.geo)}" target="_blank" rel="noopener">Como chegar ↗</a></div>`;
     }
     const tels = [...new Map(p.locs.filter((x) => x.l.telefone).map((x) => [x.l.telefone, x.l])).values()];
     const end = (p.locs.find((x) => x.l.endereco) || { l: {} }).l.endereco;
     const setores = p.setores.filter((n) => modo === "equipe" || n.publico);
-    return `<b>${esc(p.nome)}</b>${end ? `<div class="local">📍 ${esc(end)}</div>` : ""}
-      ${tels.length ? `<div class="local">${tels.map((l) => `<div>📞 ${l.rotulo ? esc(l.rotulo) + ": " : ""}${telLink(l.telefone)}</div>`).join("")}</div>` : ""}
-      ${p.unis.length ? `<div class="local">Aqui funciona também a ${p.unis.map((u) => esc(u.nome)).join(", ")}.</div>` : ""}
+    return `<b>${esc(p.nome)}</b>${end ? `<div class="local"><div>${I("pin")}<span>${esc(end)}</span></div></div>` : ""}
+      ${tels.length ? `<div class="local">${tels.map((l) => `<div>${I("phone")}<span>${l.rotulo ? esc(l.rotulo) + ": " : ""}${telLink(l.telefone)}</span></div>`).join("")}</div>` : ""}
+      ${p.unis.length ? `<p>Aqui funciona também a ${p.unis.map((u) => esc(u.nome)).join(", ")}.</p>` : ""}
       <div class="acoes">${setores.map((n) => `<button class="chip" data-abrir="${n.id}">${esc(n.curto)} →</button>`).join("")}<a class="chip" href="https://www.google.com/maps/dir/?api=1&destination=${p.geo.join(",")}" target="_blank" rel="noopener">Como chegar ↗</a></div>`;
   }
-  function vistaMapa(r) {
-    if (NO_GUIA) {
-      // A CSP do Guia (a porta de entrada de todos os sistemas) não aceita o Leaflet do cdnjs nem os ladrilhos do
-      // OpenStreetMap: o mapa fica no site do cidadão (desenho, §5).
-      const ir = "https://organograma.saudesaomateusdosul.com.br/#mapa" + (r.arg ? "/" + encodeURIComponent(r.arg) : "");
-      main.innerHTML = `<h2>Mapa da saúde</h2><p class="intro">O mapa das unidades e dos serviços fica no site do Organograma, aberto a todos.</p>
-        <div class="lista-links"><a class="btn forte" href="${esc(ir)}" target="_blank" rel="noopener">Abrir o mapa ↗</a></div>`;
-      return;
+  // {u, nome}: a localidade ou o ponto de apoio que a pergunta cita pelo nome
+  function lugarCitado(q, unidades) {
+    const qn = " " + B.normalizar(q) + " ";
+    for (const u of unidades) {
+      const nome = [...(u.localidades || []), ...(u.pontos || []).map((p) => p.nome)].find((l) => qn.includes(" " + B.normalizar(l) + " "));
+      if (nome) return { u, nome };
     }
-    const semGeo = D.UNIDADES.filter((u) => !u.geo && !u.lugar);
-    main.innerHTML = `
-      <h2>Mapa da saúde</h2>
-      <p class="intro">As 12 unidades de saúde e os serviços da Secretaria. Toque num ponto para ver endereço, telefone e o que funciona ali.</p>
-      <div class="arv-barra"><input id="onde" type="search" autocomplete="off" placeholder="Onde você mora? Ex.: Palmital, Vila Verde, Faxinal dos Elias…" aria-label="Onde você mora"></div>
-      <div id="onde-res" aria-live="polite"></div>
-      <div class="mapa-legenda"><span data-area="ab"><i></i>Unidades de Saúde da Família</span>${["gestao", "adm", "vig", "esp", "ue"].map((k) => `<span data-area="${k}"><i></i>${esc(D.AREAS[k].nome)}</span>`).join("")}</div>
-      <div class="mapa-caixa" id="mapa"><p class="intro" style="padding:16px">Carregando o mapa…</p></div>
-      ${semGeo.length ? `<p class="sem-mapa">Ainda sem lugar no mapa (a coordenação está conferindo): ${semGeo.map((u) => `<b>${esc(u.nome)}</b>${u.endereco ? " – " + esc(u.endereco) : ""}`).join("; ")}. Veja em <a href="#unidades">Unidades de Saúde</a>.</p>` : ""}
-      <p class="fonte">Posições conferidas no Google Maps em 18/10/2026. Mapa © colaboradores do OpenStreetMap.</p>`;
-    const pts = pontosDoMapa();
-    carregarLeaflet().then((L) => {
-      if (ultimaVista !== "mapa" || !$("#mapa")) return;
-      if (mapa) { mapa.remove(); mapa = null; }
-      const caixa = $("#mapa");
-      caixa.innerHTML = "";
-      mapa = L.map(caixa, { scrollWheelZoom: false, tap: true });
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores do OpenStreetMap" }).addTo(mapa);
-      const marcas = {};
-      for (const p of pts) {
-        const icone = L.divIcon({ className: "", html: `<span class="pino ${p.uni ? "uni" : ""}" data-area="${p.area}"></span>`, iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -10] });
-        marcas[p.id] = L.marker(p.geo, { icon: icone, title: p.nome, alt: p.nome }).addTo(mapa)
-          .bindTooltip(esc(p.nome), { direction: "top", offset: [0, -10] })
-          .bindPopup(() => popupDoPonto(p), { maxWidth: 300 });
-      }
-      mapa.fitBounds(L.latLngBounds(pts.map((p) => p.geo)), { padding: [24, 24] });
-      const focar = (id) => {
-        const u = uniPorId[id];
-        const chave = u && u.lugar ? "l:" + u.lugar : "u:" + id;
-        const m = marcas[chave];
-        if (!m) return false;
-        mapa.setView(m.getLatLng(), 14);
-        m.openPopup();
-        return true;
-      };
-      if (r.arg) focar(r.arg);
-      let t;
-      $("#onde").addEventListener("input", (e) => {
-        clearTimeout(t);
-        t = setTimeout(() => {
-          const q = e.target.value, saida = $("#onde-res");
-          if (!q.trim()) { saida.innerHTML = ""; return; }
-          const R = B.buscar(indice, q, modo);
-          const qn = " " + B.normalizar(q) + " ";
-          let achou = null, lugar = null;
-          for (const u of R.unidades) {
-            lugar = [...(u.localidades || []), ...(u.pontos || []).map((x) => x.nome)].find((l) => qn.includes(" " + B.normalizar(l) + " "));
-            if (lugar || !achou) achou = u;
-            if (lugar) break;
-          }
-          if (!achou) { saida.innerHTML = `<p class="entendi">Não achei esse lugar. Tente o nome da comunidade ou do bairro, ou pergunte ao seu agente comunitário de saúde.</p>`; return; }
-          saida.innerHTML = `<p class="entendi">${lugar ? `Quem mora em <b>${esc(lugar)}</b> é atendido pela <b>${esc(achou.nome)}</b>.` : `Achei a <b>${esc(achou.nome)}</b>.`}${focar(achou.id) ? "" : " Ela ainda não tem lugar no mapa: veja em Unidades de Saúde."}</p>`;
-        }, 250);
-      });
-    }).catch(() => {
-      const c = $("#mapa");
-      if (c) c.innerHTML = `<p class="intro" style="padding:16px">Não consegui carregar o mapa (sem internet?). Os endereços estão em <a href="#unidades">Unidades de Saúde</a>.</p>`;
-    });
+    return null;
   }
-
-  // ---------- vista: UNIDADES ----------
-  // A equipe de cada unidade vem do Planifica Fácil e do AvaliaACS (ver CLAUDE.md), agrupada por
-  // função e sempre nesta ordem. O cidadão vê só as contagens; os nomes ficam no modo equipe.
-  const ORDEM_FUNCAO = ["Enfermeiro", "Médico", "Cirurgião", "Técnico(a) de Enfermagem", "Auxiliar de Enfermagem", "Agente Comunitário", "Auxiliar em Saúde Bucal"];
-  const rankFuncao = (f) => { const i = ORDEM_FUNCAO.findIndex((o) => f.startsWith(o)); return i < 0 ? 99 : i; };
-  function porFuncao(xs) {
-    const grupos = new Map();
-    for (const x of xs) {
-      const f = x.v.funcao || "Outros";
-      if (!grupos.has(f)) grupos.set(f, []);
-      grupos.get(f).push(x);
-    }
-    return [...grupos.entries()].sort((a, b) => rankFuncao(a[0]) - rankFuncao(b[0]));
+  const curtoPosto = (u) => u.nome.replace(/ \(Faxinal.*\)$/, "");
+  function linhaPosto(u) {
+    const ls = u.localidades || [];
+    return linha({ ico: "home", area: "ab", titulo: curtoPosto(u), sub: ls.length ? ls.slice(0, 3).join(", ") + (ls.length > 3 ? ` e mais ${ls.length - 3}` : "") : u.endereco, href: "#postos/" + u.id });
+  }
+  const geoPosto = (u) => u.geo || geoDe(u);
+  function textoPosto(u) {
+    return `*${curtoPosto(u)}*${u.endereco ? "\nEndereço: " + u.endereco : ""}\n${u.telefone ? "Telefone: " + u.telefone : "Telefone da Secretaria: " + SECRETARIA}\nHorário: ${u.horario}, segunda a sexta\n${D.SITE}#postos/${u.id}`;
+  }
+  function cartaoPosto(u, lugar, completo) {
+    const med = medicoDe(u), ja = new Set((u.pontos || []).map((p) => p.nome)), ls = (u.localidades || []).filter((l) => !ja.has(l));
+    return `<div class="cartao posto" id="posto">${lugar ? `<p class="rot">Quem mora em ${esc(lugar)} é atendido na</p>` : `<p class="rot">${u.zona === "rural" ? "Rural ou ribeirinha" : "Urbana"}</p>`}
+      <b class="grande">${esc(curtoPosto(u))}</b>${selo(u)}${med ? `<p class="medico">${I("steth")}<span>${med}</span></p>` : ""}${blocoLocal(u, true)}
+      ${completo ? `${u.sede || (u.pontos || []).length ? `<h3>Dias do médico</h3><ul class="dias">${u.sede ? `<li><b>Na sede:</b> ${esc(u.sede)}</li>` : ""}${(u.pontos || []).map((p) => `<li><b>${esc(p.nome)}:</b> ${esc(p.dias || "a confirmar")}</li>`).join("")}</ul>` : ""}
+        ${ls.length || ja.size ? `<h3>Quem é atendido aqui</h3><p>${[...ls, ...ja].map(esc).join(", ")}</p>` : ""}${equipeDaUnidade(u)}` : ""}
+      <div class="acoes">${btnLigar(u.telefone || SECRETARIA, true, u.telefone ? "Ligar" : "Ligar para a Secretaria")}${btnIr(geoPosto(u))}${btnZap(textoPosto(u))}${completo ? `<a class="btn" href="#cartaz/${u.id}">${I("print")}Cartaz para imprimir</a>` : `<a class="btn" href="#postos/${u.id}">Ver o posto${I("right")}</a>`}</div></div>`;
   }
   function equipeDaUnidade(u) {
     const ord = porFuncao(daUnidade(u.id));
+    const abrevia = (f) => esc(f.replace(" (ACS)", "").replace("Agente Comunitário de Saúde", "ACS"));
     // Na versão pública não vão nomes: publicar.js grava só a contagem por função (u.contagem).
-    if (!ord.length && u.contagem) return `<div class="gente" style="color:var(--muted)">Equipe: ${Object.entries(u.contagem).sort((a, b) => rankFuncao(a[0]) - rankFuncao(b[0])).map(([f, n]) => `${n} ${esc(f.replace(" (ACS)", "").replace("Agente Comunitário de Saúde", "ACS"))}`).join(" · ")}</div>`;
-    if (!ord.length) return "";
-    if (modo !== "equipe") {
-      return `<div class="gente" style="color:var(--muted)">Equipe: ${ord.map(([f, xs]) => `${xs.length} ${esc(f.replace(" (ACS)", "").replace("Agente Comunitário de Saúde", "ACS"))}`).join(" · ")}</div>`;
-    }
-    return `<div class="gente">${ord.map(([f, xs]) => `<div style="margin-top:6px"><b>${esc(f)}</b><br>${xs.map((x) => {
+    const cont = ord.length ? ord.map(([f, xs]) => [f, xs.length]) : Object.entries(u.contagem || {}).sort((a, b) => rankFuncao(a[0]) - rankFuncao(b[0]));
+    if (!cont.length) return "";
+    if (modo !== "equipe" || !ord.length) return `<h3>Equipe</h3><p>${cont.map(([f, n]) => `${n} ${abrevia(f)}`).join(" · ")}</p>`;
+    return `<h3>Equipe</h3><div class="gente-posto">${ord.map(([f, xs]) => `<p class="grupo"><b>${esc(f)}</b><br>${xs.map((x) => {
       const micro = (x.v.papel.match(/Microárea: (.+)\.$/) || [])[1];
-      return esc(x.p.nome) + (micro ? ` <span style="color:var(--muted)">· ${esc(micro)}</span>` : "");
-    }).join("<br>")}</div>`).join("")}</div>`;
+      return esc(x.p.nome) + (micro ? ` <small>· ${esc(micro)}</small>` : "");
+    }).join("<br>")}</p>`).join("")}</div>`;
   }
-  function cartaoUnidade(u) {
-    return `<div class="uni">
-      <div class="z">${u.zona === "rural" ? "Rural / ribeirinha" : "Urbana"}</div>
-      <div class="nm">${esc(u.nome)}</div>
-      ${blocoLocal(u, true)}
-      ${u.semEndereco ? `<div class="local" style="color:var(--muted)">Zona rural, sem endereço de rua.</div>` : ""}
-      ${!u.endereco && !u.semEndereco ? `<div class="local" style="color:var(--muted)">Localização a confirmar.</div>` : ""}
-      ${(() => {
-        const ja = new Set((u.pontos || []).map((p) => p.nome));
-        const ls = (u.localidades || []).filter((l) => !ja.has(l));
-        return ls.length ? `<div class="local">📌 Localidades: ${ls.map(esc).join(", ")}</div>` : "";
-      })()}
-      ${u.pontos && u.pontos.length ? `<div class="local">🏠 Também atende em: ${u.pontos.map((p) => esc(p.nome) + (p.onde ? ` <small style='color:var(--muted)'>(${esc(p.onde)})</small>` : "") + (p.dias ? ` <small style='color:var(--muted)'>(médico: ${esc(p.dias)})</small>` : "") + (p.aConfirmar && modo === "equipe" ? " <small style='color:var(--muted)'>(a confirmar)</small>" : "")).join(", ")}</div>` : ""}
-      ${equipeDaUnidade(u)}
-    </div>`;
-  }
-  function vistaUnidades() {
+  function vistaPostos(r) {
+    const u0 = uniPorId[r.arg];
     const rur = D.UNIDADES.filter((u) => u.zona === "rural"), urb = D.UNIDADES.filter((u) => u.zona === "urbana");
-    const esf = nosPorId.esf;
-    main.innerHTML = `
-      <h2>As 12 Unidades de Saúde da Família</h2>
-      <p class="intro">${esc(esf.publico.texto)} ${modo === "equipe" ? "" : "Se não sabe qual é a sua, pergunte ao seu agente comunitário de saúde ou na unidade mais próxima."}</p>
-      <div class="lista-links" style="margin-bottom:6px"><button class="btn" data-abrir="esf">Sobre o Setor das ESF →</button></div>
-      <h3>Urbanas (${urb.length})</h3><div class="grade">${urb.map(cartaoUnidade).join("")}</div>
-      <h3>Rurais e ribeirinhas (${rur.length})</h3><div class="grade">${rur.map(cartaoUnidade).join("")}</div>
-      <h3 id="laboratorios">Laboratórios credenciados para coleta</h3>
-      <p class="intro" style="font-size:15px"><b>Exame de laboratório:</b> nos postos da cidade, agende na própria unidade. No interior não há coleta no posto: entregue o pedido no seu posto; ele vai ao TFD, e a guia liberada volta ao posto para você agendar a coleta. A coleta é feita num destes laboratórios. Confirme o horário de coleta por telefone.</p>
-      <div class="grade">${(D.LABORATORIOS || []).map((l) => `<div class="uni" style="border-left-color:var(--esp)"><div class="nm">${esc(l.nome)}</div>${blocoLocal(l, true)}</div>`).join("")}</div>
-      <p class="intro" style="font-size:15px">À noite, no fim de semana e em urgência: <b>Pronto Atendimento Municipal, 24 horas</b> — Rua Dr. Paulo Fortes, 25 – Centro, ${telLink("(42) 3912-7066")}.</p>`;
+    main.innerHTML = `<div class="${NO_GUIA ? "" : "postos-dupla"}"><div class="pd-a">
+        <h1 class="tit">Qual é o meu posto?</h1>${busca("onde", "Bairro ou comunidade: Palmital, Vila Verde…")}
+        <div id="onde-res" aria-live="polite">${u0 ? cartaoPosto(u0, null, true) : ""}</div>
+        ${NO_GUIA ? `<div class="acoes"><a class="btn" href="${esc(D.SITE)}#postos${u0 ? "/" + u0.id : ""}" target="_blank" rel="noopener">${I("pin")}Abrir no mapa ↗</a></div>` : ""}</div>
+      ${NO_GUIA ? "" : `<div class="lado-mapa"><div class="mapa-caixa" id="mapa"><p>Carregando o mapa…</p></div>
+        <div class="legenda"><span data-area="ab"><i class="r"></i>Postos de saúde</span>${["gestao", "vig", "esp", "ue", "incl"].map((k) => `<span data-area="${k}"><i></i>${esc(D.AREAS[k].nome)}</span>`).join("")}</div></div>`}
+      <div class="pd-b">
+        <h2>Na cidade (${urb.length})</h2><div class="linhas ${NO_GUIA ? "duas" : ""}">${urb.map(linhaPosto).join("")}</div>
+        <h2>No interior (${rur.length})</h2><div class="linhas ${NO_GUIA ? "duas" : ""}">${rur.map(linhaPosto).join("")}</div></div></div>
+      <h2>Fora do horário do posto</h2><div class="linhas duas">${linha({ ico: "pulse", area: "ue", titulo: "Pronto Atendimento, 24 horas", sub: "Rua Dr. Paulo Fortes, 25 – Centro, (42) 3912-7066", abrir: "pa" })}</div>
+      <h2 id="laboratorios">Exame de laboratório</h2>
+      <p class="intro">Na cidade, agende no seu posto. No interior, entregue o pedido no posto: ele vai ao TFD, e a guia liberada volta para você agendar a coleta num destes laboratórios. Confirme o horário por telefone.</p>
+      <div class="cartoes">${(D.LABORATORIOS || []).map((l) => `<div class="cartao"><b class="nome">${esc(l.nome)}</b>${blocoLocal(l, true)}</div>`).join("")}</div>`;
+    let focar = () => {}, t;
+    $("#onde").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => {
+      const q = e.target.value, saida = $("#onde-res");
+      if (!q.trim()) { saida.innerHTML = ""; return; }
+      const R = B.buscar(indice, q, modo), c = lugarCitado(q, R.unidades), u = c ? c.u : R.unidades[0];
+      if (!u) { saida.innerHTML = `<p class="cartao">Não achei esse lugar. Tente o nome da comunidade ou do bairro, ou pergunte ao seu agente comunitário de saúde.</p>`; semResposta("posto: " + q); return; }
+      saida.innerHTML = cartaoPosto(u, c && c.nome, false);
+      focar(u.id);
+    }, 250); });
+    if (NO_GUIA) return;
+    carregarLeaflet().then((L) => {
+      const caixa = $("#mapa");
+      if (ultimaVista !== "postos" || !caixa || mapa) return;
+      caixa.innerHTML = "";
+      mapa = L.map(caixa, { scrollWheelZoom: false });
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© colaboradores do OpenStreetMap" }).addTo(mapa);
+      const marcas = {}, pts = pontosDoMapa();
+      for (const p of pts) {
+        const icone = L.divIcon({ className: "", html: `<span class="pino ${p.uni ? "uni" : ""}" data-area="${p.area}">${p.uni ? I("home") : ""}</span>`, iconSize: [30, 30], iconAnchor: [15, 15], popupAnchor: [0, -14] });
+        marcas[p.id] = L.marker(p.geo, { icon: icone, title: p.nome, alt: p.nome, zIndexOffset: p.uni ? 500 : 0 }).addTo(mapa).bindTooltip(esc(p.nome), { direction: "top", offset: [0, -14] }).bindPopup(() => popupDoPonto(p), { maxWidth: 300 });
+      }
+      mapa.fitBounds(L.latLngBounds(pts.map((p) => p.geo)), { padding: [24, 24] });
+      focar = (id) => { const u = uniPorId[id], m = marcas[u && u.lugar ? "l:" + u.lugar : "u:" + id]; if (m && mapa) { mapa.setView(m.getLatLng(), 14, { animate: false }); if (matchMedia("(min-width:761px)").matches) m.openPopup(); } };
+      if (u0) focar(u0.id);
+    }).catch(() => {
+      const c = $("#mapa");
+      if (c) c.innerHTML = `<p>Não consegui carregar o mapa (sem internet?). Os endereços estão na lista de postos.</p>`;
+    });
   }
 
-  // ---------- vista: PAPÉIS ----------
+  // ---------- vista: O CARTAZ DO POSTO ----------
+  // Uma folha A4, sempre com o dado de hoje. O código leva a #postos/<id> no site do cidadão (img/qr-<id>.svg, gerado por
+  // ferramentas/gerar-qr.py: unidade nova ou endereço novo, rode de novo).
+  function vistaCartaz(r) {
+    const u = uniPorId[r.arg];
+    if (!u) { location.replace("#postos"); return; }
+    const pa = locaisDe("pa")[0] || {};
+    const dias = [...(u.sede ? [["Na sede", u.sede]] : []), ...(u.pontos || []).filter((p) => p.dias).map((p) => [p.nome, p.dias])];
+    const it = (ico, rot, txt) => `<div class="item"><span class="q">${I(ico)}</span><div><p class="rot">${rot}</p><b>${txt}</b></div></div>`;
+    main.innerHTML = `<div class="so-tela">${voltar("#postos/" + u.id, "Voltar ao posto")}<div class="barra"><button class="btn forte" type="button" data-imprimir>${I("print")}Imprimir o cartaz</button></div></div>
+      <article class="folha cartaz"><header class="topo-cartaz"><p>Secretaria Municipal de Saúde de São Mateus do Sul</p><h1>${esc(curtoPosto(u))}</h1></header>
+        <div class="itens">${it("clock", "Segunda a sexta", esc(u.horario))}${it("phone", u.telefone ? "Telefone do posto" : "Telefone da Secretaria", esc(u.telefone || SECRETARIA))}
+          ${dias.length ? it("steth", "Dias do médico", dias.map(([a, b]) => `${esc(a)}: ${esc(b)}`).join("<br>")) : ""}</div>
+        <div class="sos">${I("pulse")}<div><b>Emergência: 192</b><span>Pronto Atendimento 24 horas: ${esc(pa.endereco || "")}</span></div></div>
+        <div class="codigo"><img src="${IMG}qr-${u.id}.svg" alt="Código para abrir a página do posto no celular"><div><b>Precisa de outro serviço?</b><p>Aponte a câmera do celular e descubra aonde ir: vacina, remédio, exame, dentista.</p></div></div>
+        <img class="logo" src="${IMG}logo-sms.png" alt="Secretaria Municipal de Saúde"></article>`;
+  }
+
+  // ---------- vista: TELEFONES (uma folha) ----------
+  function vistaTelefones() {
+    const vistos = new Set(), servicos = [];
+    for (const n of D.NOS) for (const l of locaisDe(n.id)) if (l.telefone && visivel(n)) {
+      const nome = locaisDe(n.id).length > 1 && l.rotulo ? l.rotulo.split(" — ")[0] : n.curto, k = nome + l.telefone;
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      servicos.push([nome, l.telefone + (l.telefone2 ? " ou " + l.telefone2 : ""), l.horario || ""]);
+    }
+    servicos.sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+    const tab = (ls) => `<table><tbody>${ls.map(([a, b, c]) => `<tr><td>${esc(a)}</td><td><b>${b.split(" ou ").map((t) => (/\d/.test(t) ? telLink(t) : esc(t))).join(" ou ")}</b></td><td>${esc(c)}</td></tr>`).join("")}</tbody></table>`;
+    const d = agora().dia.split("-").reverse().join("/");
+    main.innerHTML = `<div class="so-tela">${voltar("#buscar", "Início")}<div class="barra"><button class="btn forte" type="button" data-imprimir>${I("print")}Imprimir a folha</button></div></div>
+      <article class="folha fones"><h1>Telefones da Saúde</h1><p class="rot">Secretaria Municipal de Saúde de São Mateus do Sul · ${d}</p>
+        <p class="sos-linha"><b>Emergência (SAMU): <a href="tel:192">192</a></b> · Ouvidoria do SUS: <a href="tel:156">156</a></p>
+        <h2>Postos de saúde</h2>${tab(D.UNIDADES.map((u) => [curtoPosto(u), u.telefone || "sem telefone", u.horario]))}
+        <h2>Serviços e setores</h2>${tab(servicos)}</article>`;
+  }
+
+  // ---------- vista: PROFISSÕES ----------
   function cartaoPapel(p) {
-    const onde = p.onde.map((id) => nosPorId[id]).filter(Boolean);
-    return `<div class="papel">
-      <div class="nm">${esc(p.nome)}</div>
-      <p class="rs">${esc(p.resumo)}</p>
-      <ul>${p.faz.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-      ${p.obs ? `<p class="obs">${esc(p.obs)}</p>` : ""}
-      <div class="onde">${onde.map((n) => `<button class="chip" data-abrir="${n.id}">${esc(n.curto)}</button>`).join("")}</div>
-      <p class="fonte">${p.fonte === "pnab" ? "Base: Política Nacional de Atenção Básica (PNAB). O regimento de cada unidade detalha." : "Descrição geral do cargo. O regimento de cada serviço detalha."}</p>
-    </div>`;
+    const onde = p.onde.map((id) => nosPorId[id]).filter(visivel);
+    return `<details class="papel" data-area="${onde[0] ? onde[0].area : "ab"}"><summary><span class="q">${I(ICO_DO_PAPEL[p.id] || "user")}</span><span class="tx"><b>${esc(p.nome)}</b><small>${esc(p.resumo)}</small></span>${I("down", "seta")}</summary>
+      <ul class="levar">${p.faz.map((f) => `<li>${I("check")}${esc(f)}</li>`).join("")}</ul>${p.obs ? `<p class="fonte">${esc(p.obs)}</p>` : ""}
+      ${onde.length ? `<div class="acoes">${onde.map((n) => `<button class="chip" type="button" data-abrir="${n.id}">${esc(n.curto)}</button>`).join("")}</div>` : ""}
+      <p class="fonte">${p.fonte === "pnab" ? "Base: Política Nacional de Atenção Básica (PNAB). O regimento de cada unidade detalha." : "Descrição geral do cargo. O regimento de cada serviço detalha."}</p></details>`;
   }
   function vistaPapeis() {
-    main.innerHTML = `
-      <h2>Quem faz o quê</h2>
-      <p class="intro">O papel de cada profissional nos serviços de saúde — para o cidadão saber a quem pedir, e para a equipe saber o que cabe a cada um.</p>
-      <div class="filtro"><input id="fp" type="search" placeholder="Filtrar: enfermeiro, ACS, dentista…" aria-label="Filtrar profissões"></div>
-      <div class="grade" id="lp">${D.PAPEIS.map(cartaoPapel).join("")}</div>`;
-    $("#fp").addEventListener("input", (e) => {
-      const q = e.target.value.trim();
-      const lista = q ? B.buscar(B.criarIndice(D, []), q, "equipe").papeis : D.PAPEIS;
-      $("#lp").innerHTML = lista.length ? lista.map(cartaoPapel).join("") : `<p class="intro">Nenhuma profissão encontrada.</p>`;
-    });
+    main.innerHTML = `<h1 class="tit">Quem faz o quê</h1><p class="intro">O papel de cada profissional. Toque para ver o que ele faz.</p>${busca("fp", "Enfermeiro, agente de saúde, dentista…")}<div class="lista-papeis" id="lp"></div>`;
+    const pintar = () => {
+      const q = $("#fp").value.trim(), lista = q ? B.buscar(B.criarIndice(D, []), q, "equipe").papeis : D.PAPEIS;
+      $("#lp").innerHTML = lista.length ? lista.map(cartaoPapel).join("") : `<p>Nenhuma profissão encontrada.</p>`;
+    };
+    $("#fp").addEventListener("input", pintar); pintar();
   }
 
   // ---------- vista: PESSOAS (equipe) ----------
-  function linhaPessoa(p) {
-    return `<div class="pessoa">
-      <div class="av" data-area="${areaDe(nosPorId[p.vinculos[0].setor])}">${esc(iniciais(p.nome))}</div>
-      <div><div class="n">${esc(p.nome)}</div>
-        ${p.vinculos.map((v) => {
-          const s = nosPorId[v.setor], u = uniPorId[v.unidade];
-          return `<div class="f">${esc(v.funcao)}${s ? ` · <button class="chip" style="padding:0 9px;font-size:13.5px" data-abrir="${s.id}">${esc(s.curto)}</button>` : v.setorEscrito ? ` · ${esc(v.setorEscrito)}` : ""}${u ? ` · ${esc(u.nome)}` : ""}</div>
-            ${v.papel ? `<div class="p">${esc(v.papel)}</div>` : ""}`;
-        }).join("")}
-      </div></div>`;
+  const gente = (nome, funcao, papel, area) => `<div class="pessoa" data-area="${area}"><span class="av">${esc(iniciais(nome))}</span><span class="tx"><b>${esc(nome)}</b><small>${esc(funcao)}</small>${papel ? `<small>${esc(papel)}</small>` : ""}</span></div>`;
+  const lugarDe = (v) => (uniPorId[v.unidade] ? curtoPosto(uniPorId[v.unidade]) : nosPorId[v.setor] ? nosPorId[v.setor].curto : v.setorEscrito || "");
+  function linhaPessoa(p, aberta) {
+    const v0 = p.vinculos[0], area = areaDe(nosPorId[v0.setor]);
+    return `<details class="pessoa-l" data-area="${area}" ${aberta ? "open" : ""}><summary><span class="av">${esc(iniciais(p.nome))}</span><span class="tx"><b>${esc(p.nome)}</b><small>${esc([v0.funcao, lugarDe(v0)].filter(Boolean).join(" · "))}</small></span>${I("down", "seta")}</summary>
+      ${p.vinculos.map((v) => `<div class="vinc">${p.vinculos.length > 1 ? `<b>${esc([v.funcao, lugarDe(v)].filter(Boolean).join(" · "))}</b>` : ""}${v.papel ? `<p>${esc(v.papel)}</p>` : p.vinculos.length > 1 ? "" : "<p>Sem descrição na ficha.</p>"}<div class="acoes">${v.unidade ? `<a class="chip" href="#postos/${v.unidade}">Ver o posto</a>` : nosPorId[v.setor] ? `<button class="chip" type="button" data-abrir="${v.setor}">Ver o setor</button>` : ""}</div></div>`).join("")}</details>`;
   }
+  // window.EU (só no Portal): {unidade, setor} de quem entrou, para o filtro "Meu posto" ou "Meu setor".
+  const EU = window.EU || {};
+  let filtroPessoas = null;
   function vistaPessoas() {
-    const aviso = erroCsv
-      ? `<p class="aviso">Não consegui ler a lista de pessoas. Abra a página pelo endereço publicado ou por <code>node servir.js</code>, não direto do arquivo.</p>`
-      : "";
-    main.innerHTML = `
-      <h2>Pessoas</h2>
-      <p class="intro">Quem responde por cada setor e quem trabalha em cada setor e unidade. ${NO_GUIA ? "A lista vem das contas do Guia Saúde: a ficha de cada pessoa." : "No ensaio local, as pessoas são inventadas; a lista de verdade vem das contas do Guia Saúde."}</p>
-      ${aviso}
-      <div class="filtro">
-        <input id="fpes" type="search" placeholder="Buscar por nome, função ou setor" aria-label="Buscar pessoa">
-        <select id="fset" aria-label="Filtrar por setor ou unidade"><option value="">Todos os setores e unidades</option>
-          <optgroup label="Unidades de Saúde">${D.UNIDADES.map((u) => `<option value="u:${u.id}">${esc(u.nome)}</option>`).join("")}</optgroup>
-          <optgroup label="Setores">${D.NOS.filter((n) => n.tipo === "setor").map((n) => `<option value="${n.id}">${esc(n.curto)}</option>`).join("")}</optgroup>
-        </select>
-      </div>
-      <div class="tabela" id="lpes"></div>
-      <p class="intro" style="margin-top:14px;font-size:14.5px">${pessoas.length} pessoa(s) cadastrada(s). Faltou alguém? Mande a correção para a coordenação da APS.</p>`;
+    const meu = uniPorId[EU.unidade] ? ["meu", "Meu posto"] : nosPorId[EU.setor] ? ["meu", "Meu setor"] : null;
+    const filtros = [["todos", "Todos"], ...(meu ? [meu] : []), ["chefia", "Quem responde"], ...Object.entries(D.AREAS).filter(([k]) => k !== "gestao").map(([k, a]) => ["a:" + k, a.nome])];
+    if (!filtroPessoas) filtroPessoas = meu ? "meu" : "chefia";
+    let quantos = 30;
+    main.innerHTML = `<h1 class="tit">Pessoas e profissões</h1>${erroCsv ? `<p class="cartao amarelo">Não consegui ler a lista de pessoas. Abra a página pelo endereço publicado ou por <code>node servir.js</code>.</p>` : ""}
+      ${busca("fpes", "Nome, função ou setor")}
+      <div class="filtros"><div class="chips">${filtros.map(([k, t]) => `<button type="button" class="chip" data-f="${k}">${esc(t)}</button>`).join("")}</div>
+        <select id="fset" aria-label="Escolher um posto ou setor"><option value="">Escolher posto ou setor</option><optgroup label="Postos">${D.UNIDADES.map((u) => `<option value="u:${u.id}">${esc(curtoPosto(u))}</option>`).join("")}</optgroup><optgroup label="Setores">${D.NOS.filter((n) => n.tipo === "setor").map((n) => `<option value="${n.id}">${esc(n.curto)}</option>`).join("")}</optgroup></select></div>
+      <div class="dupla iguais"><section><h2 id="qtd"></h2><div class="tabela" id="lpes"></div><button type="button" class="btn" id="mais" hidden>Mostrar mais</button><p class="fonte">${NO_GUIA ? "A lista vem da ficha de cada pessoa no Portal. Algo errado? Avise a coordenação da Atenção Primária." : "No ensaio local, as pessoas são inventadas."}</p></section>
+      <section><h2>Quem faz o quê</h2><div class="lista-papeis uma">${D.PAPEIS.map(cartaoPapel).join("")}</div></section></div>`;
+    const passa = (p, f) => f === "todos" ? true : f === "chefia" ? p.vinculos.some((v) => !v.equipe && !v.unidade)
+      : f === "meu" ? p.vinculos.some((v) => (uniPorId[EU.unidade] ? v.unidade === EU.unidade : v.setor === EU.setor)) : p.vinculos.some((v) => nosPorId[v.setor] && nosPorId[v.setor].area === f.slice(2));
     const pintar = () => {
       const q = B.normalizar($("#fpes").value), s = $("#fset").value;
-      const lista = [...pessoas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).filter((p) =>
+      main.querySelectorAll("[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(!q && !s && b.dataset.f === filtroPessoas)));
+      const lista = [...pessoas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).filter((p) => (q || s ? true : passa(p, filtroPessoas)) &&
         (!s || p.vinculos.some((v) => (s.startsWith("u:") ? v.unidade === s.slice(2) : v.setor === s))) &&
         (!q || B.normalizar([p.nome, ...p.vinculos.map((v) => [v.funcao, v.papel, nosPorId[v.setor] && nosPorId[v.setor].nome, uniPorId[v.unidade] && uniPorId[v.unidade].nome].join(" "))].join(" ")).includes(q)));
-      $("#lpes").innerHTML = lista.length ? lista.map(linhaPessoa).join("") : `<p class="intro" style="padding:10px 0">Ninguém encontrado.</p>`;
+      $("#qtd").textContent = lista.length === 1 ? "1 pessoa" : `${lista.length} pessoas`;
+      $("#lpes").innerHTML = lista.length ? lista.slice(0, quantos).map((p) => linhaPessoa(p)).join("") : `<p>Ninguém encontrado.</p>`;
+      $("#mais").hidden = lista.length <= quantos;
     };
-    $("#fpes").addEventListener("input", pintar);
-    $("#fset").addEventListener("change", pintar);
+    $("#fpes").addEventListener("input", () => { quantos = 30; pintar(); });
+    $("#fset").addEventListener("change", () => { quantos = 30; pintar(); });
+    $("#mais").addEventListener("click", () => { quantos += 60; pintar(); });
+    main.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { filtroPessoas = b.dataset.f; $("#fset").value = ""; $("#fpes").value = ""; quantos = 30; pintar(); }));
     pintar();
   }
 
-  // ---------- vista: CANAIS (equipe) ----------
-  function cartaoCanal(id) {
-    const c = D.CANAIS[id];
-    return `<div class="canal"><span class="nm">${esc(c.nome)}</span><p>${esc(c.para)}</p><div class="ac">${botaoCanal(id)}</div></div>`;
-  }
+  // ---------- vista: CANAIS e SOU NOVO AQUI (equipe) ----------
+  const cartaoCanal = (id) => { const c = D.CANAIS[id]; return c ? `<div class="cartao"><b class="nome">${esc(c.nome)}</b><p>${esc(c.para)}</p><div class="acoes">${botaoCanal(id)}</div></div>` : ""; };
+  const IDS_CANAIS = ["rhSaude", "emailRH", "oxy", "sigss", "emailSMS", "ouvidoria", "suaVoz", "central", "protocolos"];
   function vistaCanais() {
-    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-    let proxima = null;
-    const dias = D.AGENDA.map((a) => {
-      const d = new Date(a.data + "T00:00:00");
-      const passou = d < hoje;
-      if (!passou && !proxima) proxima = a.data;
-      return { ...a, d, passou };
-    });
-    const fmt = (d) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-    const sem = (d) => d.toLocaleDateString("pt-BR", { weekday: "long" });
-    // As reuniões fixas (REUNIOES): a próxima data sai da regra (a 1ª ou a última quinta-feira do mês).
-    const naSemana = (ano, mes, r) => {
-      if (r.semana > 0) { const d = new Date(ano, mes, 1); d.setDate(1 + ((r.dia - d.getDay() + 7) % 7) + 7 * (r.semana - 1)); return d; }
-      const d = new Date(ano, mes + 1, 0); d.setDate(d.getDate() - ((d.getDay() - r.dia + 7) % 7)); return d;
-    };
-    const proximaDe = (r) => { for (let m = 0; m < 3; m++) { const d = naSemana(hoje.getFullYear(), hoje.getMonth() + m, r); if (d >= hoje) return d; } return null; };
-    const fixas = (D.REUNIOES || []).map((r) => ({ ...r, prox: proximaDe(r) }));
-    main.innerHTML = `
-      <h2>Canais de comunicação</h2>
-      <p class="intro">Cada tipo de demanda tem o seu caminho. Mandar pelo canal certo é o que faz a demanda chegar.</p>
-      <div class="grade">${["rhSaude", "emailRH", "oxy", "sigss", "emailSMS", "encaminha", "ouvidoria", "suaVoz"].filter((id) => D.CANAIS[id]).map(cartaoCanal).join("")}</div>
-      ${fixas.length ? `<h3>Reuniões fixas</h3>
-      <div class="grade">${fixas.map((r) => `<div class="canal"><span class="nm">${esc(r.titulo)}</span><p>${esc(r.quando)}</p>${r.prox ? `<p><b>Próxima: ${fmt(r.prox)}</b> (${esc(sem(r.prox))})</p>` : ""}</div>`).join("")}</div>` : ""}
-      ${D.AGENDA.length ? `<h3>Reuniões de coordenadores</h3><p class="intro">Não têm data fixa: cada uma é marcada pela coordenação.${proxima ? " As já marcadas:" : " Nenhuma marcada por enquanto."}</p>` : ""}
-      ${proxima ? `
-      <div class="agenda">${dias.map((a) => `<div class="dia ${a.passou ? "passou" : ""} ${a.data === proxima ? "proxima" : ""}"><b>${fmt(a.d)}</b><small>${esc(sem(a.d))}${a.data === proxima ? " · próxima" : ""}</small></div>`).join("")}</div>` : ""}
-      ${(D.LEMBRETES || []).length ? `<h3>Lembretes da coordenação</h3>
-      <div class="grade">${D.LEMBRETES.map((l) => `<div class="canal"><span class="nm">${esc(l.titulo)}</span><p>${esc(l.texto)}</p>${l.link ? `<div class="ac"><a class="btn" href="${esc(l.link)}" target="_blank" rel="noopener">${esc(l.rotuloLink || "Abrir")} ↗</a></div>` : ""}</div>`).join("")}</div>` : ""}`;
+    main.innerHTML = `${voltar("#buscar", "Início")}<h1 class="tit">Canais de comunicação</h1><p class="intro">Cada tipo de demanda tem o seu caminho. Mandar pelo canal certo é o que faz a demanda chegar.</p>
+      <div class="cartoes">${IDS_CANAIS.map(cartaoCanal).join("")}</div>
+      ${(D.LEMBRETES || []).length ? `<h2>Lembretes da coordenação</h2><div class="cartoes">${D.LEMBRETES.map((l) => `<div class="cartao"><b class="nome">${esc(l.titulo)}</b><p>${esc(l.texto)}</p>${l.link ? `<div class="acoes"><a class="btn" href="${esc(l.link)}" target="_blank" rel="noopener">${esc(l.rotuloLink || "Abrir")} ↗</a></div>` : ""}</div>`).join("")}</div>` : ""}`;
+  }
+  function vistaNovo() {
+    const u = uniPorId[EU.unidade], n = nosPorId[EU.setor];
+    const chefes = !u && n ? responsaveis(n.id) : [];
+    const passo = (i, t, c) => `<section class="cartao etapa"><span class="num">${i}</span><div><b class="nome">${t}</b>${c}</div></section>`;
+    main.innerHTML = `${voltar("#buscar", "Início")}<h1 class="tit">Sou novo aqui</h1><p class="intro">Cinco paradas para conhecer a Secretaria.</p><div class="etapas">
+      ${passo(1, "Conheça o seu lugar", u ? `<p>Você está na ${esc(curtoPosto(u))}.</p><div class="linhas">${linhaPosto(u)}</div>` : n ? `<p>Você está em: ${esc(n.curto)}.${chefes.length ? ` Quem responde: ${esc([...new Set(chefes.map((x) => x.p.nome))].join(", "))}.` : ""}</p><div class="linhas">${linha({ ico: icoNo(n), area: n.area, titulo: n.curto, sub: "O que o setor faz e quem está nele", abrir: n.id })}</div>` : `<p>Ache o seu posto ou o seu setor.</p><div class="linhas">${linha({ ico: "home", area: "ab", titulo: "Postos de saúde", href: "#postos" })}${linha({ ico: "org", titulo: "Setores, no organograma", href: "#org" })}</div>`)}
+      ${passo(2, "Saiba por onde se pede", `<p>Férias, material, conserto e notificação têm caminhos diferentes.</p><div class="linhas">${linha({ ico: "send", titulo: "Canais de comunicação", sub: "O que vai por cada um", href: "#canais" })}${linha({ ico: "file", area: "ab", titulo: "Assuntos do trabalho", sub: "Escolha e veja a resposta", href: "#passo/trabalho" })}</div>`)}
+      ${passo(3, "Anote os prazos do mês", `<ul class="dias">${(D.PRAZOS || []).map((p) => `<li><b>Até o dia ${p.dia}:</b> ${esc(p.titulo.toLowerCase())}. ${esc(p.sub)}.</li>`).join("")}${(D.REUNIOES || []).map((x) => `<li><b>${esc(x.titulo)}:</b> ${esc(x.quando.charAt(0).toLowerCase() + x.quando.slice(1))}</li>`).join("")}</ul>`)}
+      ${passo(4, "Veja quem faz o quê", `<div class="linhas">${linha({ ico: "users", area: "ab", titulo: "Pessoas e profissões", href: "#pessoas" })}${linha({ ico: "org", titulo: "O organograma inteiro", href: "#org" })}</div>`)}
+      ${passo(5, "Teste o que aprendeu", `<div class="linhas">${linha({ ico: "quiz", area: "incl", titulo: "Quiz: por onde se pede?", sub: `${D.QUIZ.length} perguntas rápidas`, href: "#quiz" })}</div>`)}</div>`;
   }
 
-  const VISTAS = { buscar: vistaBuscar, passo: vistaPasso, quiz: vistaQuiz, org: vistaOrg, mapa: vistaMapa, unidades: vistaUnidades, papeis: vistaPapeis, pessoas: vistaPessoas, canais: vistaCanais };
+  const VISTAS = { buscar: vistaBuscar, resposta: vistaResposta, passo: vistaPasso, quiz: vistaQuiz, org: vistaOrg, setor: vistaSetor, postos: vistaPostos, cartaz: vistaCartaz, telefones: vistaTelefones, papeis: vistaPapeis, pessoas: vistaPessoas, canais: vistaCanais, novo: vistaNovo };
 
-  // ---------- painel de detalhe ----------
-  function abrirSetor(id) {
-    const n = nosPorId[id];
-    if (!n) { location.hash = "#org"; return; }
-    const trilha = trilhaDe(n);
-    const filhos = D.NOS.filter((x) => x.pai === n.id && !x.lateral);
-    const quem = responsaveis(n.id);
-    const papeis = D.PAPEIS.filter((p) => p.onde.includes(n.id));
-    const pub = n.publico, eq = n.equipe;
-    let corpo = `<div class="bloco"><p class="rot">O que é</p><p>${esc(n.oque)}</p></div>`;
-    if (pub && pub.texto) corpo += `<div class="bloco"><p class="rot">${modo === "equipe" ? "Para orientar o cidadão" : "Para você"}</p><p>${esc(pub.texto)}</p>${pub.canal ? `<div class="lista-links" style="margin-top:10px">${botaoCanal(pub.canal)}</div>` : ""}</div>`;
-    if (!pub && modo !== "equipe") corpo += `<div class="bloco"><p class="rot">Para você</p><p>É um setor interno da Secretaria, sem atendimento direto ao público. Na dúvida, fale com a Secretaria.</p><div class="lista-links" style="margin-top:10px">${botaoCanal("emailSMS")}</div></div>`;
-    if (modo === "equipe" && eq && eq.texto) corpo += `<div class="bloco"><p class="rot">Para a equipe</p><p>${esc(eq.texto)}</p>${eq.canal ? `<div class="lista-links" style="margin-top:10px">${botaoCanal(eq.canal)}</div>` : ""}</div>`;
-    const locs = locaisDe(n.id);
-    if (locs.length) corpo += `<div class="bloco"><p class="rot">Onde fica</p>${locs.map((l) => blocoLocal(l, false)).join("")}<p class="fonte">Fonte: site da Prefeitura e coordenação da APS.</p></div>`;
-    for (const x of n.naoE || []) corpo += `<p class="naoe" style="margin-top:12px"><b>Não é aqui:</b> ${esc(x.texto)} <button class="chip" data-abrir="${x.ir}">${esc(nosPorId[x.ir].curto)} →</button></p>`;
-    if (modo === "equipe" || quem.length) {
-      corpo += `<div class="bloco" data-area="${n.area}"><p class="rot">Quem responde</p>${quem.length
-        ? quem.map(({ p, v }) => `<div class="pessoa"><div class="av">${esc(iniciais(p.nome))}</div><div><div class="n">${esc(p.nome)}</div><div class="f">${esc(v.funcao)}${uniPorId[v.unidade] ? " · " + esc(uniPorId[v.unidade].nome) : ""}</div>${v.papel ? `<div class="p">${esc(v.papel)}</div>` : ""}</div></div>`).join("")
-        : `<p style="color:var(--muted)">${esc(n.semResponsavel || "Ainda sem responsável cadastrado.")}</p>`}</div>`;
-    }
-    const eqs = modo === "equipe" ? equipeDoSetor(n.id) : [];
-    if (eqs.length) corpo += `<div class="bloco" data-area="${n.area}"><p class="rot">Equipe do setor (${eqs.length})</p><div class="gente">${porFuncao(eqs).map(([f, xs]) =>
-      `<div style="margin-top:6px"><b>${esc(f)}</b><br>${xs.map((x) => esc(x.p.nome) + (x.v.papel ? ` <span style="color:var(--muted)">· ${esc(x.v.papel.replace(/.$/, ""))}</span>` : "")).join("<br>")}</div>`).join("")}</div></div>`;
-    if (filhos.length) corpo += `<div class="bloco"><p class="rot">${n.tipo === "departamento" ? "Setores" : "Abaixo"}</p><div class="lista-links">${filhos.map((f) => `<button class="chip" data-abrir="${f.id}">${esc(f.curto)}</button>`).join("")}</div></div>`;
-    if (n.id === "esf") corpo += `<div class="bloco"><p class="rot">As 12 unidades</p><ul>${D.UNIDADES.map((u) => `<li>${esc(u.nome)} <span style="color:var(--muted);font-size:14px">· ${u.zona === "rural" ? "rural" : "urbana"}</span></li>`).join("")}</ul></div>`;
-    if (papeis.length) corpo += `<div class="bloco"><p class="rot">Profissionais que atuam aqui</p><ul>${papeis.map((p) => `<li><b>${esc(p.nome)}</b> — ${esc(p.resumo)}</li>`).join("")}</ul><div class="lista-links" style="margin-top:8px"><a class="chip" href="#papeis">Ver o papel de cada um →</a></div></div>`;
-
-    dlg.innerHTML = `<div class="painel" data-area="${n.area}">
-      <div class="cab">
-        <p class="trilha">${trilha.map((t) => `<button data-abrir="${t.id}">${esc(t.curto)}</button>`).join(" › ")}</p>
-        <span class="area" style="margin-top:6px">${esc(D.AREAS[n.area].nome)}</span>
-        <h2 id="det-titulo">${esc(n.nome)}</h2>
-        <button class="fechar" type="button" aria-label="Fechar">×</button>
-      </div>
-      <div class="corpo">${corpo}</div></div>`;
-    if (!dlg.open) dlg.showModal();
-    $(".painel", dlg).scrollTop = 0;
-    $(".fechar", dlg).focus();
-  }
-  function fecharPainel() {
-    if (!dlg.open) return;
-    dlg.close();
-  }
-  dlg.addEventListener("close", () => {
-    if (rotaAtual().nome === "setor") history.replaceState(null, "", "#" + (ultimaVista || "org") + (ultimaVista === "buscar" && $("#q") && $("#q").value ? "?q=" + encodeURIComponent($("#q").value) : ""));
-  });
-  dlg.addEventListener("click", (e) => {
-    if (e.target === dlg || e.target.closest(".fechar")) fecharPainel();
-  });
-
-  // Qualquer [data-abrir] da página abre o setor.
+  // Qualquer [data-abrir] abre a página do serviço; [data-imprimir] imprime a tela (o @media print cuida do resto).
   document.addEventListener("click", (e) => {
-    if (e.target.closest("a[href]") && !e.target.closest("a[data-abrir]")) return;
+    if (e.target.closest("[data-imprimir]")) { window.print(); return; }
     const b = e.target.closest("[data-abrir]");
-    if (!b) return;
-    e.preventDefault();
-    location.hash = "#setor/" + b.dataset.abrir;
+    if (b) { e.preventDefault(); location.hash = "#setor/" + b.dataset.abrir; }
   });
+
+  // ---------- atalho na tela do celular (só no site do cidadão; o Portal é outro aplicativo) ----------
+  function convidarAtalho() {
+    const el = $("#atalho");
+    if (!el || NO_GUIA || matchMedia("(display-mode: standalone)").matches || navigator.standalone) return;
+    try { if (localStorage.getItem("org-atalho") === "nao") return; } catch (e) {}
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    let pedido = null;
+    const montar = () => {
+      el.hidden = false;
+      el.innerHTML = `${I("phone")}<div><b>Ponha na tela do seu celular</b><p>${pedido ? "Abre direto, como um aplicativo." : ios ? "No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”." : "No Chrome, toque nos três pontinhos e depois em “Adicionar à tela inicial”."}</p></div><div class="acoes">${pedido ? `<button class="btn forte" type="button" data-por>Adicionar</button>` : ""}<button class="btn" type="button" data-nao>Agora não</button></div>`;
+    };
+    window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pedido = e; montar(); });
+    if (matchMedia("(pointer:coarse)").matches) montar();
+    el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-nao]")) { el.hidden = true; try { localStorage.setItem("org-atalho", "nao"); } catch (x) {} }
+      if (e.target.closest("[data-por]") && pedido) { pedido.prompt(); el.hidden = true; }
+    });
+  }
 
   // ---------- início ----------
+  mostrarAvisos();
+  convidarAtalho();
   rotear();
+  buscarAvisos();
   carregarPessoas().then(() => {
-    // Redesenha só o que depende de pessoas, sem apagar a busca em andamento.
-    const r = rotaAtual();
-    if (r.nome === "buscar" && $("#q")) mostrarResultado($("#q").value);
-    // o mapa monta os balões na hora do toque, já com as pessoas: redesenhá-lo só recarregaria os ladrilhos
-    else if (r.nome === "mapa") {}
-    // Com as pessoas, as caixas do organograma ganham os nomes e a árvore alarga: o zoom é refeito.
-    else if (r.nome !== "setor") { ultimaVista = null; camera = null; rotear(); }
-    else abrirSetor(r.arg);
+    // Redesenha só o que depende de pessoas, sem apagar a busca em andamento nem recarregar o mapa.
+    const nome = rotaAtual().nome;
+    if (nome === "buscar" && $("#q")) { if ($("#q").value.trim()) mostrarResultado($("#q").value); }
+    else if (["org", "setor", "pessoas", "novo", "resposta"].includes(nome) || (nome === "postos" && modo === "equipe")) { const y = scrollY; rotear(); scrollTo(0, y); }
   });
 })();
