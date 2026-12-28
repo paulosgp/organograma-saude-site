@@ -97,7 +97,7 @@ header{background:var(--card);border-bottom:1px solid var(--line);position:stick
 header .wrap{display:flex;align-items:center;gap:8px 20px;min-height:66px;flex-wrap:wrap}
 .nome-pagina{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);font:700 20px Archivo,"Segoe UI",system-ui,sans-serif;letter-spacing:-.01em}
 .nome-pagina span span{color:var(--verde)}
-.mk{width:38px;height:38px;border-radius:11px;background:#0e8c4a;color:#fff;display:grid;place-items:center;font-size:23px;flex:none}
+.mk{width:42px;height:42px;display:block;flex:none}
 .voltar-guia{display:flex;gap:16px;font-size:15.5px;order:2}.voltar-guia a{font-weight:600;text-decoration:none}
 nav{display:flex;gap:4px;margin-left:auto}
 nav a{display:flex;align-items:center;text-decoration:none;color:var(--muted);font-weight:600;padding:9px 15px;border-radius:99px;font-size:16.5px}
@@ -216,7 +216,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);f
 
 @media (max-width:1040px){.deps{grid-template-columns:repeat(3,minmax(0,1fr))}.ramo{display:none}.nome-dep{min-height:0}.dupla,.dupla.iguais{grid-template-columns:minmax(0,1fr)}.dupla.resp{gap:14px}.postos-dupla{grid-template-columns:minmax(0,1fr)}.lado-mapa{position:static;grid-column:1;grid-row:auto;margin-top:16px}.mapa-caixa{height:56vh}.voltar-guia a:last-child{display:none}}
 @media (max-width:760px){
-  body{padding-bottom:74px}.wrap{padding:0 15px}header .wrap{min-height:58px}.nome-pagina{font-size:18px}.mk{width:34px;height:34px}.voltar-guia{margin-left:auto}
+  body{padding-bottom:74px}.wrap{padding:0 15px}header .wrap{min-height:58px}.nome-pagina{font-size:18px}.mk{width:38px;height:38px}.voltar-guia{margin-left:auto}
   /* o menu fica embaixo, perto do dedo */
   nav{position:fixed;left:0;right:0;bottom:0;z-index:1300;margin:0;gap:0;background:var(--card);border-top:1px solid var(--line);padding:5px 4px calc(5px + env(safe-area-inset-bottom))}
   nav a{flex:1;flex-direction:column;gap:2px;font-size:13px;line-height:1.15;padding:6px 2px;border-radius:12px;text-align:center}nav a .i{display:block;font-size:24px}nav a[aria-current="page"]{background:none}nav a .longo{display:none}
@@ -249,7 +249,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);f
 <body>
 <header>
   <div class="wrap">
-    <a class="nome-pagina" href="#buscar"><span class="mk"></span><span>Organograma da <span>Saúde</span></span></a>
+    <a class="nome-pagina" href="#buscar"><img class="mk" src="img/logo-organograma.svg" alt="" width="42" height="42"><span>Organograma da <span>Saúde</span></span></a>
     <nav aria-label="Seções">
       <a href="#buscar" data-rota="buscar" data-ico="home">Início</a>
       <a href="#org" data-rota="org" data-ico="org">Organograma</a>

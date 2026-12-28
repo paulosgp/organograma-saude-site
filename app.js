@@ -35,7 +35,6 @@
     if (w) w.insertAdjacentHTML("beforeend", '<p class="voltar-guia"><a href="/inicio">← Portal</a><a href="https://organograma.saudesaomateusdosul.com.br" target="_blank" rel="noopener">Ver como o cidadão vê ↗</a></p>');
   }
   document.querySelectorAll("nav a[data-ico]").forEach((x) => x.insertAdjacentHTML("afterbegin", I(x.dataset.ico)));
-  document.querySelectorAll(".mk").forEach((x) => { x.innerHTML = I("org"); });
   function aplicarModo(novo) {
     modo = novo;
     try { localStorage.setItem("org-modo", modo); } catch (e) {}
